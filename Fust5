@@ -1,4 +1,172 @@
- = dyaw
+tFrames = 0
+AR_Anchor = nil
+end
+end
+end
+AR_LastPitch = pitch
+if AR_Anchor then
+local err = pitch - AR_Anchor
+if err > 0.0006 then
+local rate = 0.2 + 0.4 * math.clamp(AntiRecoil.DriftStrength, 0, 1)
+local theta = math.asin(math.clamp(err * rate, -1, 1))
+camera.CFrame = camera.CFrame * CFrame.Angles(-theta, 0, 0)
+AR_LastPitch = camera.CFrame.LookVector.Y
+end
+end
+end)
+end
+function FUST_BindFireTool(tool)
+if tool == FUST_FireTool then
+return
+end
+if FUST_FireConns then
+for _, c in ipairs(FUST_FireConns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+end
+FUST_FireConns = nil
+FUST_FireTool = tool
+if not tool then
+FUST_FireUntil = 0
+return
+end
+local conns = {}
+local function markFire()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+for _, c in ipairs(conns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+return
+end
+FUST_FireUntil = os.clock() + 0.6
+end
+local function markStop()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+return
+end
+FUST_FireUntil = math.max(FUST_FireUntil, os.clock() + 0.3)
+end
+table.insert(conns, tool.Activated:Connect(markFire))
+table.insert(conns, tool.Deactivated:Connect(markStop))
+FUST_FireConns = conns
+end
+getgenv().FUST_ASCleanup = function()
+if FUST_FireConns then
+for _, c in ipairs(FUST_FireConns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+end
+FUST_FireConns = nil
+FUST_FireTool = nil
+FUST_FireUntil = 0
+end
+function AS_Pass()
+local camera = Workspace.CurrentCamera
+local myChar = LocalPlayer.Character
+local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
+if FreeCam.Enabled then
+AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
+AS_LastLX, AS_LastLZ = nil, nil
+AS_AnchorLook, AS_SmoothPos = nil, nil
+AS_PitchFlips, AS_YawFlips = 0, 0
+return
+end
+if not (AntiShake.Enabled and camera and myTool) then
+AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
+AS_LastLX, AS_LastLZ = nil, nil
+AS_AnchorLook, AS_SmoothPos = nil, nil
+AS_PitchFlips, AS_YawFlips = 0, 0
+return
+end
+local aimBusy = os.clock() < AR_AimBusyUntil
+pcall(function()
+local cf = camera.CFrame
+local look = cf.LookVector
+local pos = cf.Position
+local now = os.clock()
+local firing = now < FUST_FireUntil
+if AntiShake.Roll and firing and math.abs(look.Y) < 0.999 then
+local roll = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
+if math.abs(roll) > math.rad(0.05) then
+camera.CFrame = CFrame.lookAt(pos, pos + look)
+cf = camera.CFrame
+end
+end
+if AntiShake.Position then
+if firing then
+if AS_SmoothPos and (pos - AS_SmoothPos).Magnitude < 1.5 then
+AS_SmoothPos = AS_SmoothPos:Lerp(pos, 0.35)
+camera.CFrame = CFrame.new(AS_SmoothPos) * (cf - cf.Position)
+cf = camera.CFrame
+else
+AS_SmoothPos = pos
+end
+else
+AS_SmoothPos = pos
+end
+else
+AS_SmoothPos = nil
+end
+if AS_LastRawPitch then
+local lx, lz = look.X, look.Z
+local hh = lx * lx + lz * lz
+local dp = look.Y - AS_LastRawPitch
+local dyaw = 0
+if AS_LastLX and hh > 0.04 and (AS_LastLX * AS_LastLX + AS_LastLZ * AS_LastLZ) > 0.04 then
+local cross = lx * AS_LastLZ - lz * AS_LastLX
+dyaw = math.asin(math.clamp(cross / hh, -1, 1))
+end
+if AntiShake.Oscillation and not aimBusy then
+local bandP = math.abs(dp) > 0.0001 and math.abs(dp) < math.rad(2.5)
+local bandY = math.abs(dyaw) > 0.0001 and math.abs(dyaw) < math.rad(2.5)
+local flipP = bandP and AS_LastDp ~= nil and math.abs(AS_LastDp) < math.rad(2.5) and ((dp > 0) ~= (AS_LastDp > 0))
+local flipY = bandY and AS_LastDy ~= nil and math.abs(AS_LastDy) < math.rad(2.5) and ((dyaw > 0) ~= (AS_LastDy > 0))
+if flipP then
+AS_PitchFlips = AS_PitchFlips + 1
+else
+AS_PitchFlips = 0
+end
+if flipY then
+AS_YawFlips = AS_YawFlips + 1
+else
+AS_YawFlips = 0
+end
+if (flipP or flipY) and firing then
+if not AS_AnchorLook then
+local back = cf
+if bandP then
+back = back * CFrame.Angles(-dp, 0, 0)
+end
+if bandY then
+back = back * CFrame.Angles(0, -dyaw, 0)
+end
+AS_AnchorLook = back.LookVector
+end
+AS_LastShakeAt = now
+FUST_FireUntil = math.max(FUST_FireUntil, now + 0.2)
+elseif not bandP and not bandY then
+if now - AS_LastShakeAt > 0.25 then
+AS_AnchorLook = nil
+end
+end
+if AS_AnchorLook and math.abs(AS_AnchorLook.Y) < 0.999 then
+local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
+if dotAng > math.rad(6) then
+AS_AnchorLook = nil
+elseif dotAng > 0.0006 then
+local target = CFrame.lookAt(cf.Position, cf.Position + AS_AnchorLook)
+camera.CFrame = cf:Lerp(target, 0.55)
+end
+end
+end
+AS_LastDp = dp
+AS_LastDy = dyaw
 end
 local look2 = camera.CFrame.LookVector
 AS_LastRawPitch = look2.Y
@@ -64,6 +232,7 @@ AIM_PART_LABELS = {
 ["Ноги"] = "Legs",
 ["Ближняя"] = "Closest",
 ["Рандом"] = "Random",
+["Root (центр)"] = "Root", -- 0.80 ТЗ 3: root как отдельная аим-партия
 }
 AIM_PART_TO_LABEL = {
 Head = "Голова",
@@ -71,13 +240,14 @@ Torso = "Тело",
 Legs = "Ноги",
 Closest = "Ближняя",
 Random = "Рандом",
+Root = "Root (центр)", -- 0.80 ТЗ 3
 }
 UIRegistry.AimPart = TargetSection:Dropdown({
 Name = "Аим парт",
-Items = { "Голова", "Тело", "Ноги", "Ближняя", "Рандом" },
+Items = { "Голова", "Тело", "Ноги", "Ближняя", "Рандом", "Root (центр)" },
 Default = "Голова",
 Flag = "AimPart",
-Info = "Куда целиться: ГОЛОВА, ТЕЛО, НОГИ, БЛИЖНЯЯ (самая близкая к тебе часть тела) или РАНДОМ (перемешивает — палевнее меньше).",
+Info = "Куда целиться: ГОЛОВА, ТЕЛО, НОГИ, БЛИЖНЯЯ (самая близкая к тебе часть тела), РАНДОМ (перемешивает — палевнее меньше) или ROOT (ЦЕНТР — HumanoidRootPart, самая стабильная точка, 0.80).",
 Multi = false,
 Callback = function(label)
 Aim.Part = AIM_PART_LABELS[label] or "Head"
@@ -94,6 +264,111 @@ Multi = false,
 Callback = function(value)
 Aim.Priority = value
 journal("ПРИОРИТЕТ " .. tostring(value))
+end
+})
+-- ===== 0.80 ТЗ 3: ХВОСТЫ АИМБОТА =====
+UIRegistry.AimKeepTarget = TargetSection:Toggle({
+Name = "Удерживать цель вне FOV",
+Flag = "AimKeepTarget",
+Info = "ТЗ: KeepTarget — цель не отпускается, когда выходит за FOV-круг: аим держит её, пока жива, в дистанции и не за стеной (как в VOMAGLA).",
+Default = false,
+Callback = function(state)
+Aim.KeepTarget = state
+if not state then
+AIM_KeepModel = nil
+end
+journal("АИМ: УДЕРЖАНИЕ ЦЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimSafeZone = TargetSection:Toggle({
+Name = "Не аимить в сейф-зоне",
+Flag = "AimSafeZone",
+Info = "ТЗ: Safe-zone аим фильтр — игроки в сейф-зоне (детектор 0.72: атрибуты + зоны SafeZones/BuildingBlocked) не берутся в цель.",
+Default = false,
+Callback = function(state)
+Aim.SafeZoneFilter = state
+journal("АИМ: СЕЙФ-ЗОНА ФИЛЬТР " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimIgnoreDowned = TargetSection:Toggle({
+Name = "Игнорировать downed",
+Flag = "AimIgnoreDowned",
+Info = "ТЗ: не аимить в упавших (атрибуты Downed/Knocked/... — если игра их отдаёт).",
+Default = false,
+Callback = function(state)
+Aim.IgnoreDowned = state
+journal("АИМ: ИГНОР DOWNED " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimBulletDrop = TargetSection:Toggle({
+Name = "Компенсация гравитации (bullet drop)",
+Flag = "AimBulletDrop",
+Info = "ТЗ: Bullet drop — точка прицеливания поднимается на 0.5·g·t² (снаряд падает за время полёта). Скорость снаряда — слайдер ниже. Для лука/арбалета есть отдельный режим.",
+Default = false,
+Callback = function(state)
+Aim.BulletDrop = state
+journal("АИМ: BULLET DROP " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimBulletSpeed = TargetSection:Slider({
+Name = "Скорость снаряда",
+Flag = "AimBulletSpeed",
+Info = "Скорость снаряда (стадов/с) для расчёта bullet drop. Чем меньше — тем сильнее поднимаем точку. 500 — типичная винтовка.",
+Default = 500,
+Min = 50,
+Max = 2000,
+Decimals = 10,
+Suffix = " ст/с",
+Callback = function(v)
+Aim.BulletSpeed = v
+end
+})
+UIRegistry.AimBowPredict = TargetSection:Toggle({
+Name = "Баллистика лука/арбалета",
+Flag = "AimBowPredict",
+Info = "ТЗ: Bow predict — отдельное упреждение для лука/арбалета: скорость стрелы своя (слайдер ниже), дроп сильнее. Включается автоматически, когда в руках лук/арбалет.",
+Default = false,
+Callback = function(state)
+Aim.BowPredict = state
+journal("АИМ: BOW ПРЕДИКТ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimBowSpeed = TargetSection:Slider({
+Name = "Скорость стрелы",
+Flag = "AimBowSpeed",
+Info = "Скорость стрелы/болта (стадов/с) для bow-предикта. Стрелы медленные (100 и меньше) — дроп большой.",
+Default = 100,
+Min = 20,
+Max = 500,
+Decimals = 5,
+Suffix = " ст/с",
+Callback = function(v)
+Aim.BowSpeed = v
+end
+})
+UIRegistry.AimMobileButton = TargetSection:Toggle({
+Name = "Кнопка AIM на экране (телефон)",
+Flag = "AimMobileButton",
+Info = "ТЗ: мобильная кнопка аима — плавающая кнопка AIM под палец. Палец НА кнопке = аим активен (как зажатая клавиша). Перетащи за край — переместится, позиция в файл. Размер — слайдер ниже.",
+Default = false,
+Callback = function(state)
+Aim.MobileButton = state
+pcall(aimMobileEnsure, state)
+journal("АИМ: КНОПКА AIM " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimMobileSize = TargetSection:Slider({
+Name = "Кнопка AIM: размер",
+Flag = "AimMobileSize",
+Info = "Размер плавающей кнопки AIM в пикселях (40..120).",
+Default = 64,
+Min = 40,
+Max = 120,
+Decimals = 2,
+Suffix = "px",
+Callback = function(v)
+Aim.MobileButtonSize = v
+pcall(aimMobileSetSize, v)
 end
 })
 UIRegistry.AimTargets = TargetSection:Dropdown({
@@ -432,6 +707,11 @@ return character:FindFirstChild("LeftLeg")
 or character:FindFirstChild("RightLeg")
 or character:FindFirstChild("LeftFoot")
 or character:FindFirstChild("RightFoot")
+end
+-- 0.80 ТЗ 3: Root — центр модели (HumanoidRootPart): самая стабильная
+-- точка (меньше дёргается, меньше «палево» резких доводок)
+if pick == "Root" then
+return character:FindFirstChild("HumanoidRootPart")
 end
 -- 0.67: «БЛИЖНЯЯ» — самая близкая к камере часть из кандидат-списка
 if pick == "Closest" then
@@ -2021,6 +2301,79 @@ task.wait(1)
 end
 end)
 
+-- 0.80 ТЗ 3: БАЛЛИСТИКА АИМА (bullet drop / bow predict) — компенсация
+-- гравитации: точка прицеливания поднимается НА 0.5·g·t² (снаряд
+-- «проваливается» вниз за время полёта t = дистанция/скорость).
+-- Чистая математика поверх позиции цели; в игру ничего не пишем (E-19).
+function fustAimBallisticOffset(dist, speed)
+if type(speed) ~= "number" or speed < 10 or type(dist) ~= "number" or dist <= 0 then
+return 0
+end
+local t = dist / speed
+local g = Workspace.Gravity or 196.2 -- только чтение
+return 0.5 * g * t * t
+end
+-- 0.80 ТЗ 3: в руках сейчас лук/арбалет? (кэш 0.25с — FindFirstChild
+-- не каждый кадр). Аим с луком -> отдельная баллистика (BowPredict).
+AIM_BowState, AIM_BowStateAt = false, 0
+function fustHoldingBow()
+local now = os.clock()
+if now - AIM_BowStateAt < 0.25 then
+return AIM_BowState
+end
+AIM_BowStateAt = now
+local holding = false
+pcall(function()
+local char = LocalPlayer.Character
+local tool = char and char:FindFirstChildOfClass("Tool")
+if tool then
+local nl = string.lower(tostring(tool.Name))
+if string.find(nl, "bow", 1, true)
+or string.find(nl, "crossbow", 1, true)
+or string.find(nl, "лук", 1, true)
+or string.find(nl, "арбалет", 1, true) then
+holding = true
+end
+end
+end)
+AIM_BowState = holding
+return holding
+end
+-- 0.80 ТЗ 3: предикт + баллистика в одной точке (игроки/НПС/удержание):
+-- lead-упреждение как раньше, поверх — дроп по включённому режиму.
+function fustAimFinalPos(part, vel, lead, camPos)
+local pos = part.Position + vel * lead
+local drop = 0
+if Aim.BowPredict and fustHoldingBow() then
+drop = fustAimBallisticOffset((part.Position - camPos).Magnitude, Aim.BowSpeed)
+elseif Aim.BulletDrop then
+drop = fustAimBallisticOffset((part.Position - camPos).Magnitude, Aim.BulletSpeed)
+end
+if drop > 0.05 then
+pos = pos + Vector3.new(0, drop, 0)
+end
+return pos
+end
+-- 0.80 ТЗ 3: KeepTarget — удержание цели, вышедшей из FOV. Пока цель
+-- жива/в дистанции/не за стеной — аим её НЕ отпускает (как в VOMAGLA).
+AIM_KeepModel = nil
+function fustKeepTargetValid(model, camPos, localRoot)
+if not model or not model.Parent then
+return nil
+end
+local hum = model:FindFirstChildOfClass("Humanoid")
+local root = model:FindFirstChild("HumanoidRootPart")
+if not hum or not root or hum.Health <= 0 then
+return nil
+end
+if (root.Position - localRoot.Position).Magnitude > Aim.Distance then
+return nil
+end
+if Aim.WallCheck and wallBetween(camPos, model, root.Position) then
+return nil
+end
+return root
+end
 function getAimTarget(camera)
 local char = LocalPlayer.Character
 local localRoot = char and char:FindFirstChild("HumanoidRootPart")
@@ -2030,6 +2383,28 @@ end
 local camPos = camera.CFrame.Position
 local look = camera.CFrame.LookVector
 local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+-- 0.80 ТЗ 3: KeepTarget — сначала удержанная цель (БЕЗ проверки FOV:
+-- смысл функции — не терять цель, вышедшую за круг)
+if Aim.KeepTarget and AIM_KeepModel then
+local kroot = fustKeepTargetValid(AIM_KeepModel, camPos, localRoot)
+if kroot then
+local kpart = resolveAimPart(AIM_KeepModel, Aim.Part, camPos)
+if kpart then
+local kvel = kroot.AssemblyLinearVelocity
+local kdist = (kpart.Position - localRoot.Position).Magnitude
+local klead = Aim.AutoPredict and autoLead(kdist) or Aim.Prediction
+local kpos = fustAimFinalPos(kpart, kvel, klead, camPos)
+local klabel = "цель (удержание)"
+local kplr = Players:GetPlayerFromCharacter(AIM_KeepModel)
+if kplr then
+klabel = "игрок (удержание)"
+end
+return kpart, kpos, klabel
+end
+else
+AIM_KeepModel = nil
+end
+end
 local bestPart, bestPoint, bestType
 local bestScore = math.huge
 local now = os.clock()
@@ -2050,6 +2425,13 @@ local model = plr.Character
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
 if hum and root and hum.Health > 0 then
+-- 0.80 ТЗ 3: фильтры аима — downed-игроки и сейф-зона
+if Aim.IgnoreDowned and fustIsDowned(model, hum) then
+continue
+end
+if Aim.SafeZoneFilter and fustPlayerInSafeZone(plr, model, root) then
+continue
+end
 local worldDist = (root.Position - localRoot.Position).Magnitude
 if worldDist <= Aim.Distance then
 if Evil.Enabled then
@@ -2075,7 +2457,7 @@ local part = resolveAimPart(model, Aim.Part, camPos)
 if part then
 local vel = root.AssemblyLinearVelocity
 local lead = Aim.AutoPredict and autoLead(worldDist) or Aim.Prediction
-local aimPos = part.Position + vel * lead
+local aimPos = fustAimFinalPos(part, vel, lead, camPos) -- 0.80 ТЗ 3: +баллистика
 local toPoint = aimPos - camPos
 if toPoint:Dot(look) > 0 then
 local sp = camera:WorldToViewportPoint(aimPos)
@@ -2113,6 +2495,10 @@ local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
 if hum and root and hum.Health > 0 then
 local aimCat = npcGetCategory(model, hum, root)
+-- 0.80 ТЗ 3: downed-фильтр и для НПС (сейф-зоны к ботов не относятся)
+if Aim.IgnoreDowned and fustIsDowned(model, hum) then
+continue
+end
 local catWanted =
 ((aimCat == "Guard" or aimCat == "Peaceful") and Aim.TargetsNPC)
 or (aimCat == "Animal" and Aim.TargetsAnimals)
@@ -2126,7 +2512,7 @@ local part = resolveAimPart(model, Aim.Part, camPos)
 if part then
 local vel = getSmoothedVelocity(root, root.AssemblyLinearVelocity)
 local lead = Aim.AutoPredict and autoLead(worldDist) or Aim.Prediction
-local aimPos = part.Position + vel * lead
+local aimPos = fustAimFinalPos(part, vel, lead, camPos) -- 0.80 ТЗ 3: +баллистика
 local toPoint = aimPos - camPos
 if toPoint:Dot(look) > 0 then
 local sp = camera:WorldToViewportPoint(aimPos)
@@ -2192,10 +2578,180 @@ trackedCopters[model] = nil
 end
 end
 end
+-- 0.80 ТЗ 3: обновить/снять удержание цели (KeepTarget)
+if Aim.KeepTarget and bestPart then
+AIM_KeepModel = bestPart:FindFirstAncestorOfClass("Model")
+elseif not Aim.KeepTarget then
+AIM_KeepModel = nil
+end
 return bestPart, bestPoint, bestType
 end
 if getgenv().FUST_AimCleanup then
 pcall(getgenv().FUST_AimCleanup)
+end
+-- 0.80 ТЗ 3: МОБИЛЬНАЯ КНОПКА АИМ — плавающая AIM под палец.
+-- Палец НА кнопке = аим активен (как зажатая клавиша); перетаскивание
+-- (палец сместился > 12px) двигает кнопку, позиция — в файл
+-- FUST_aim_btn_pos.json. ScreenGui — НАШ (клиентский), E-19 чисто;
+-- без task.wait в рендере, инстансы создаются один раз (не в кадре).
+AIM_BTN_POS_FILE = "FUST_aim_btn_pos.json"
+aimBtnGui, aimBtn, aimBtnStroke = nil, nil, nil
+aimBtnFinger, aimBtnDrag = false, false
+aimBtnStart, aimBtnHome = Vector2.new(), Vector2.new()
+function aimMobileSavePos()
+pcall(function()
+if type(writefile) ~= "function" or not aimBtn then
+return
+end
+local cam = Workspace.CurrentCamera
+local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
+if view.X <= 0 or view.Y <= 0 then
+return
+end
+local sz = aimBtn.AbsoluteSize
+local ap = aimBtn.AbsolutePosition
+writefile(AIM_BTN_POS_FILE, game:GetService("HttpService"):JSONEncode({
+x = math.clamp((ap.X + sz.X / 2) / view.X, 0.05, 0.95),
+y = math.clamp((ap.Y + sz.Y / 2) / view.Y, 0.05, 0.95),
+}))
+end)
+end
+function aimMobileLoadPos()
+pcall(function()
+if type(readfile) ~= "function" or not isfile(AIM_BTN_POS_FILE) or not aimBtn then
+return
+end
+local t = game:GetService("HttpService"):JSONDecode(readfile(AIM_BTN_POS_FILE))
+if type(t) == "table" and type(t.x) == "number" and type(t.y) == "number" then
+aimBtn.Position = UDim2.new(t.x, -aimBtn.AbsoluteSize.X / 2, t.y, -aimBtn.AbsoluteSize.Y / 2)
+end
+end)
+end
+function aimMobileSetSize(px)
+if not aimBtn then
+return
+end
+local px2 = math.clamp(math.floor(px + 0.5), 40, 120)
+aimBtn.Size = UDim2.fromOffset(px2, px2)
+aimMobileLoadPos() -- пере-центрируем по сохранённой точке
+end
+function aimMobileEnsure(on)
+if on then
+if not aimBtnGui then
+local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+if not pg then
+return
+end
+local gui = Instance.new("ScreenGui")
+gui.Name = "FUST_AimBtn"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 50
+local btn = Instance.new("TextButton")
+btn.Name = "AIM"
+btn.Text = "AIM"
+btn.TextColor3 = Color3.fromRGB(255, 45, 45)
+btn.TextScaled = true
+btn.Font = Enum.Font.GothamBlack
+btn.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+btn.BackgroundTransparency = 0.25
+btn.AutoButtonColor = false
+btn.Size = UDim2.fromOffset(Aim.MobileButtonSize or 64, Aim.MobileButtonSize or 64)
+btn.Position = UDim2.new(0.84, 0, 0.45, 0)
+local st = Instance.new("UIStroke")
+st.Thickness = 2
+st.Color = Color3.fromRGB(255, 45, 45)
+st.Parent = btn
+btn.Parent = gui
+gui.Parent = pg
+aimBtnGui, aimBtn, aimBtnStroke = gui, btn, st
+-- палец по кнопке: попадание проверяем через GetGuiObjectsAtPosition
+UserInputService.InputBegan:Connect(function(inp, gp)
+if gp or not aimBtnGui then
+return
+end
+if inp.UserInputType ~= Enum.UserInputType.Touch
+and inp.UserInputType ~= Enum.UserInputType.MouseButton1 then
+return
+end
+if not (Aim.MobileButton and aimBtnGui.Enabled) then
+return
+end
+local hit = false
+pcall(function()
+local objs = LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(inp.Position.X, inp.Position.Y)
+for i = 1, #objs do
+if objs[i] == aimBtn then
+hit = true
+break
+end
+end
+end)
+if hit then
+aimBtnFinger = true
+aimBtnDrag = false
+aimBtnStart = Vector2.new(inp.Position.X, inp.Position.Y)
+aimBtnHome = aimBtn.AbsolutePosition
+Aim.MobileActive = true
+end
+end)
+UserInputService.InputChanged:Connect(function(inp)
+if not (aimBtnFinger and aimBtnGui) then
+return
+end
+if inp.UserInputType ~= Enum.UserInputType.Touch
+and inp.UserInputType ~= Enum.UserInputType.MouseMovement then
+return
+end
+local d = Vector2.new(inp.Position.X, inp.Position.Y) - aimBtnStart
+if not aimBtnDrag and d.Magnitude > 12 then
+aimBtnDrag = true
+end
+if aimBtnDrag then
+local cam = Workspace.CurrentCamera
+local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
+local sz = aimBtn.AbsoluteSize
+local nx = math.clamp(aimBtnHome.X + d.X, 4, math.max(4, view.X - sz.X - 4))
+local ny = math.clamp(aimBtnHome.Y + d.Y, 4, math.max(4, view.Y - sz.Y - 4))
+aimBtn.Position = UDim2.fromOffset(nx, ny)
+end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+if not (aimBtnFinger and aimBtnGui) then
+return
+end
+if inp.UserInputType ~= Enum.UserInputType.Touch
+and inp.UserInputType ~= Enum.UserInputType.MouseButton1 then
+return
+end
+aimBtnFinger = false
+Aim.MobileActive = false
+if aimBtnDrag then
+aimBtnDrag = false
+aimMobileSavePos()
+end
+end)
+aimMobileLoadPos()
+end
+aimBtnGui.Enabled = true
+aimMobileSetSize(Aim.MobileButtonSize or 64)
+else
+Aim.MobileActive = false
+aimBtnFinger = false
+if aimBtnGui then
+aimBtnGui.Enabled = false
+end
+end
+end
+getgenv().FUST_AimBtnCleanup = function()
+Aim.MobileActive = false
+aimBtnFinger = false
+if aimBtnGui then
+pcall(function()
+aimBtnGui:Destroy()
+end)
+end
+aimBtnGui, aimBtn, aimBtnStroke = nil, nil, nil
 end
 aimConnection = nil
 aimConnection = RunService.RenderStepped:Connect(function(dt)
@@ -2215,6 +2771,11 @@ updateCrosshairV(dt, center)
 local aimModeOk = true
 if AimHotkeyObj and (Aim.Mode == "Тумблер-клавиша" or Aim.Mode == "Пока зажата клавиша") then
 aimModeOk = (Aim.KeyActive == true)
+end
+-- 0.80 ТЗ 3: мобильная кнопка AIM — палец на кнопке = аим активен
+-- (в любом режиме клавиши; приоритет как у зажатой клавиши)
+if Aim.MobileButton and Aim.MobileActive then
+aimModeOk = true
 end
 if not Aim.Enabled or not aimModeOk or FreeCam.Enabled then
 AIM_TargetPart = nil
@@ -2411,6 +2972,13 @@ ColorNPC = Color3.fromRGB(120, 200, 120),
 ColorLoot = Color3.fromRGB(95, 190, 255),
 ColorBg = Color3.fromRGB(10, 10, 14),
 ColorBorder = Color3.fromRGB(255, 170, 40),
+-- 0.80 ТЗ 8: ресурсы на радаре + цвета маркеров по категориям
+Res = false, -- узлы/деревья из Resource ESP на радаре (скан работает и без ESP)
+ColorRes = Color3.fromRGB(170, 170, 170), -- прочие ресурсы (если категория без своего цвета)
+ColorStone = Color3.fromRGB(170, 170, 170),
+ColorMetal = Color3.fromRGB(150, 200, 230),
+ColorSulfur = Color3.fromRGB(255, 230, 90),
+ColorTrees = Color3.fromRGB(120, 255, 120),
 }
 OSA = {
 Enabled = false,
@@ -2530,6 +3098,23 @@ table.insert(list, {
 kind = "loot",
 model = inst,
 pos = e.BBoxCF.Position,
+yaw = nil,
+dist = d,
+})
+end
+end
+end
+end
+if RD.Res then -- 0.80 ТЗ 8: узлы/деревья из Resource ESP на радаре
+for inst, info in pairs(resTracked) do
+if inst.Parent and info and info.Cat then
+local d = (inst.Position - myPos).Magnitude
+if d <= RD.Range then
+table.insert(list, {
+kind = "res",
+cat = info.Cat,
+model = inst,
+pos = inst.Position,
 yaw = nil,
 dist = d,
 })
@@ -2930,6 +3515,7 @@ end
 mk.Fr.Position = UDim2.fromOffset(mk.X, mk.Y)
 local col = (ent.kind == "player" and RD.ColorPl)
 or (ent.kind == "npc" and RD.ColorNPC)
+or (ent.kind == "res" and (RD["Color" .. tostring(ent.cat)] or RD.ColorRes)) -- 0.80 ТЗ 8
 or RD.ColorLoot
 mk.Fr.BackgroundColor3 = col
 mk.Dir.BackgroundColor3 = col
@@ -2947,1179 +3533,1373 @@ end
 end
 end
 end)
-function autoAimTick()
-if not AutoAim.Enabled then
-AA_EnemyNear = false
-AA_NearestDist = nil
+
+-- ============================================================
+-- 0.70 EXTRA: ТРАССЕРЫ ИГРОКОВ + LOOKING AT YOU + SELF ESP + RESOURCE ESP
+-- (промт пункты 6/10/11/14; в 0.67 их не было). Правила соблюдаются:
+-- SafeDrawing (нет Drawing — фича тихо неактивна), НИКАКИХ task.wait
+-- внутри RenderStepped, сканы Workspace — только по тумблеру и не каждый
+-- кадр (уроки E-03/E-15), лимиты на пулы, cleanup при выгрузке.
+-- ============================================================
+TR = {
+Enabled = false, Origin = "Низ экрана", Thickness = 1, Transparency = 0.3,
+Color = Color3.fromRGB(255, 80, 80), Rainbow = false, RainbowSpeed = 2, Range = 800,
+-- 0.80 ТЗ 11 — хвосты трассеров:
+Endpoint = "Ноги (root)", -- «Ноги (root)» / «Центр» / «Голова» — куда приходит линия
+VisOnly = false, -- прятать линии до игроков за стеной (espVisState)
+}
+-- 0.75 ТЗ 10 (Looking At You): +VisOnly (только видимые, wallcheck через
+-- espVisState — переиспользование, как InvHUD в 0.74); цвета статусов
+-- существовали как поля, теперь ещё и настраиваются колорпикерами в меню.
+LAY = {
+Enabled = false, Threshold = 0.95, TextSize = 12,
+ColorLooking = Color3.fromRGB(255, 80, 80),
+ColorMaybe = Color3.fromRGB(255, 200, 80),
+ColorNot = Color3.fromRGB(140, 140, 150),
+VisOnly = false, -- 0.75 ТЗ 10: показывать только игроков с прямой видимостью
+}
+SE = {
+Enabled = false, Box = true, Name = true, Health = true, Tracer = false,
+Color = Color3.fromRGB(80, 190, 255), -- legacy: при загрузке старого конфига
+-- раскидывается во все 6 цветов, если отдельных нет
+-- 0.76 ТЗ 14 — полный добор Self ESP:
+Skeleton = false, -- Drawing-линии по Motor6D (R15)/упрощённо (R6)
+Chams = false, -- Highlight на своём Character
+ChamsVisOnly = false, -- чамс только при espVisState="vis" на себе
+TracerOrigin = "Низ экрана", -- Низ/Центр/Верх/Мышь (как у обычных трассеров)
+Thickness = 1.5, -- 0.5..4 (бокс/трассер/скелет)
+Transparency = 0.1, -- 0..1 (бокс/трассер/скелет/чамс)
+-- 6 отдельных цветов (пункт ТЗ «Separate colors»):
+ColorBox = Color3.fromRGB(80, 190, 255),
+ColorName = Color3.fromRGB(80, 190, 255),
+ColorHealth = Color3.fromRGB(255, 180, 80),
+ColorTracer = Color3.fromRGB(80, 190, 255),
+ColorChams = Color3.fromRGB(80, 190, 255),
+ColorSkeleton = Color3.fromRGB(255, 255, 255),
+}
+-- 0.76 WEAPON CHAMS (заказ: «чамсы на чужое и свое оружие»)
+WC = {
+SelfEnabled = false, -- Highlight на Tool у LocalPlayer
+EnemyEnabled = false, -- Highlight на Tool у видимых игроков
+ColorSelf = Color3.fromRGB(80, 255, 120), -- зелёный (своё)
+ColorEnemy = Color3.fromRGB(255, 140, 40), -- оранжевый (чужое)
+Transparency = 0.5, -- 0..1 (заливка Highlight на оружии)
+}
+-- 0.80 ТЗ 6: блок RES/RES_COLORS/RES_PATTERNS/RES_CAT_* ПЕРЕМЕЩЁН
+-- ВЫШЕ секций меню (к секции Resource ESP): колбэки дропдауна
+-- категорий дёргаются при СОЗДАНИИ UI (Default триггерит Set),
+-- а колорпикеры берут Default прямо из этих таблиц — при объявлении
+-- позже менюшных секций было бы Index-nil на старте.
+local TR_POOL = 24
+trPool = {}
+layGui, layLabels = nil, {}
+local seDraw = {}
+-- 0.80: resTracked/resDraw ГЛОБАЛЬНЫЕ (были local — радар в radarScan
+-- выше по файлу ссылается на них для меток ресурсов; local = nil там)
+resTracked = {}
+resDraw = {}
+local resScanAt = 0
+local layUpdateAt = 0
+local extraConn = nil
+-- пул линий трассеров (SafeDrawing — без Drawing работает «тихо»)
+function trEnsurePool()
+for i = 1, TR_POOL do
+if trPool[i] == nil then
+local l = SafeDrawing("Line")
+if l then
+l.Thickness = 1
+l.Transparency = 1
+l.Visible = false
+trPool[i] = l
+else
+trPool[i] = false
+end
+end
+end
+end
+function trUpdate()
+if not TR.Enabled then
+for i = 1, TR_POOL do
+local l = trPool[i]
+if l and l ~= false then l.Visible = false end
+end
 return
 end
+trEnsurePool()
+local camera = Workspace.CurrentCamera
+if not camera then return end
+local view = camera.ViewportSize
+local center = Vector2.new(view.X / 2, view.Y / 2)
+local originPos
+if TR.Origin == "Центр экрана" then
+originPos = center
+elseif TR.Origin == "Верх экрана" then
+originPos = Vector2.new(view.X / 2, 0)
+elseif TR.Origin == "Мышь" then
+local okM, mp = pcall(function()
+local m = UserInputService:GetMouseLocation()
+return Vector2.new(m.X, m.Y)
+end)
+originPos = (okM and mp) or Vector2.new(view.X / 2, view.Y)
+elseif TR.Origin == "Персонаж" then -- 0.80 ТЗ 11: линия от ТВОЕГО персонажа на экране
 local myChar = LocalPlayer.Character
-local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-if not myRoot then
-return 
+local myRoot2 = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local okMe, spMe = pcall(function()
+return camera:WorldToViewportPoint(myRoot2.Position)
+end)
+if okMe and spMe and spMe.Z > 0 then
+originPos = Vector2.new(spMe.X, spMe.Y)
+else
+-- персонаж за камерой/нет — фолбэк низ экрана
+originPos = Vector2.new(view.X / 2, view.Y)
 end
-local bestDist = math.huge
-local bestName = nil
+else
+originPos = Vector2.new(view.X / 2, view.Y)
+end
+local myRoot = nil
+do
+local myChar = LocalPlayer.Character
+myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+end
+local n = 0
+local trNow = os.clock() -- 0.80 ТЗ 11: для VisOnly (кэш espVisState 0.2с)
 for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer and Whitelist[plr.Name] == nil then
+if plr ~= LocalPlayer and Whitelist[plr.Name] == nil and n < TR_POOL then
 local model = plr.Character
-local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
-if hum and root and hum.Health > 0 then
+local hum = model and model:FindFirstChildOfClass("Humanoid")
+if root and hum and hum.Health > 0 and myRoot then
+-- 0.80 ТЗ 11: прятать линии до игроков за стеной
+if TR.VisOnly and espVisState(model, root, camera.CFrame.Position, trNow) ~= "vis" then
+continue
+end
 local d = (root.Position - myRoot.Position).Magnitude
-if d < bestDist then
-bestDist = d
-bestName = plr.Name
+if d <= (TR.Range or 800) then
+-- 0.80 ТЗ 11: точка назначения — ноги/центр/голова (было всегда root)
+local endPos = root.Position
+if TR.Endpoint == "Голова" then
+local head = model:FindFirstChild("Head")
+if head then
+endPos = head.Position
 end
-end
-end
-end
-AA_NearestDist = (bestDist < math.huge) and bestDist or nil
-local want = AA_EnemyNear
-if want then
-if bestDist > AutoAim.Radius + 30 then
-want = false 
-end
+elseif TR.Endpoint == "Центр" then
+endPos = root.Position
+else -- "Ноги (root)" (по умолчанию)
+local leg = model:FindFirstChild("LeftLeg")
+or model:FindFirstChild("RightLeg")
+or model:FindFirstChild("LeftFoot")
+or model:FindFirstChild("RightFoot")
+if leg then
+endPos = leg.Position
 else
-if bestDist <= AutoAim.Radius then
-want = true 
+endPos = root.Position - Vector3.new(0, 2, 0)
 end
 end
-if want ~= AA_EnemyNear then
-AA_EnemyNear = want
-if UIRegistry.AimEnabled and UIRegistry.AimEnabled.Set then
-pcall(function()
-UIRegistry.AimEnabled:Set(want)
+local okS, sp = pcall(function()
+return camera:WorldToViewportPoint(endPos)
 end)
-end
-if bestName then
-journal(string.format("АВТО-АИМ: %s — %s (%d м)",
-want and "ВРАГ В РАДИУСЕ, АИМБОТ ВКЛЮЧЕН" or "ВРАГ УШЁЛ, АИМБОТ ВЫКЛЮЧЕН",
-bestName, math.floor(bestDist + 0.5)))
+if okS and sp and sp.Z > 0
+and sp.X >= -20 and sp.X <= view.X + 20
+and sp.Y >= -20 and sp.Y <= view.Y + 20 then
+n = n + 1
+local l = trPool[n]
+if l and l ~= false then
+l.From = originPos
+l.To = Vector2.new(sp.X, sp.Y)
+l.Thickness = math.max(TR.Thickness or 1, 0.5)
+l.Transparency = math.clamp(TR.Transparency or 0.3, 0, 1)
+if TR.Rainbow then
+local h = (os.clock() * (TR.RainbowSpeed or 2)) % 1
+l.Color = Color3.fromHSV(h, 1, 1)
 else
-journal("АВТО-АИМ: " .. (want and "АИМБОТ ВКЛЮЧЕН" or "АИМБОТ ВЫКЛЮЧЕН"))
+l.Color = TR.Color
+end
+l.Visible = true
 end
 end
 end
-task.spawn(function()
-while true do
--- STEALTH 0.38: jitter вместо фиксированного 0.2с — идеально ровные
--- интервалы сканера = бот-паттерн для эвристики. 0.18..0.24с неотличимо
--- от человеческой реакции, но не даёт «ритмичного» следа.
-task.wait(0.18 + math.random() * 0.06)
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-break
-end
-local okAA = pcall(autoAimTick)
-if not okAA then
-task.wait(1) 
 end
 end
+end
+for i = n + 1, TR_POOL do
+local l = trPool[i]
+if l and l ~= false then l.Visible = false end
+end
+end
+-- Looking At You: список слева (обновление 4 Гц — не каждый кадр)
+function layEnsure()
+if layGui then return true end
+local okP, fParent = pcall(function()
+return (gethui and gethui()) or game:GetService("CoreGui")
 end)
-
--- 0.39: АДМИН/VIP ЧЕК — сканер игроков на права выше обычного
-AdminScan_Count = 0
-AdminScan_Names = ""
-AdminScan_List = {}
-local ADMIN_ATTRS = { "IsAdmin", "Admin", "IsModerator", "Moderator", "IsVIP", "VIP",
-"IsStaff", "Staff", "Role", "IsOwner", "Owner", "IsDeveloper", "Developer" }
-local ADMIN_TAGS = { "FustAdmin", "FustMod", "FustVIP", "Admin", "Moderator", "VIP",
-"Owner", "Staff", "Developer" }
-local ADMIN_GROUP_ROLES = { "Owner", "Admin", "Moderator", "Head Admin", "Staff" }
-
-function adminScanTick()
-local found = {}
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer then
-local isAdm = false
--- 1. Roblox admin badge (UserId < 1000 = старый акк, не админ; проверяем HasBadge)
+if not okP or not fParent then
+fParent = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+end
+if not fParent then return false end
 pcall(function()
-if plr.UserId < 1000 then
-isAdm = true
-table.insert(found, plr.Name .. " (Roblox staff)")
-end
+local old = fParent:FindFirstChild("FUST_Lay")
+if old then old:Destroy() end
 end)
--- 2. Атрибуты игрока
-if not isAdm then
-pcall(function()
-local attrs = plr:GetAttributes()
-for k, v in pairs(attrs) do
-local kl = string.lower(tostring(k))
-for _, attr in ipairs(ADMIN_ATTRS) do
-if kl == string.lower(attr) and v then
-isAdm = true
-table.insert(found, plr.Name .. " (attr:" .. k .. ")")
-break
-end
-end
-end
+local okG = pcall(function()
+layGui = Instance.new("ScreenGui")
+layGui.Name = "FUST_Lay"
+layGui.ResetOnSpawn = false
+layGui.IgnoreGuiInset = true
+layGui.DisplayOrder = 9994
+layGui.Parent = fParent
 end)
+return okG and layGui ~= nil
+end
+function layClear()
+for _, lbl in ipairs(layLabels) do
+pcall(function() lbl:Destroy() end)
+end
+layLabels = {}
+end
+-- 0.71 АУДИТ ПО BUGS.md (правило 0.65 «Instance.new в покадровых блоках —
+-- 0 утечек»): раньше лейблы ПЕРЕСОЗДАВАЛИСЬ каждые 0.25с (Instance.new в
+-- тике). Теперь ПУЛ: лейбл создаётся один раз и переиспользуется,
+-- меняются только Text/цвет/позиция; лишние скрываются.
+local function layGetLabel(i)
+local lbl = layLabels[i]
+if not lbl or not lbl.Parent then
+lbl = Instance.new("TextLabel")
+lbl.Font = Enum.Font.Gotham
+lbl.TextSize = math.clamp(LAY.TextSize or 12, 8, 20)
+lbl.TextStrokeTransparency = 0.5
+lbl.BackgroundTransparency = 1
+lbl.TextXAlignment = Enum.TextXAlignment.Left
+lbl.Size = UDim2.new(0, 320, 0, 16)
+lbl.Visible = false
+lbl.Parent = layGui
+layLabels[i] = lbl
+end
+return lbl
+end
+function layUpdate()
+if not LAY.Enabled then
+for _, lbl in ipairs(layLabels) do
+pcall(function() lbl.Visible = false end)
 end
--- 3. CollectionService теги
-if not isAdm then
-pcall(function()
-for _, tag in ipairs(ADMIN_TAGS) do
-if CollectionService:HasTag(plr, tag) then
-isAdm = true
-table.insert(found, plr.Name .. " (tag:" .. tag .. ")")
-break
-end
-end
-end)
-end
--- 4. FUST-специфичные теги/атрибуты на Character
-if not isAdm then
-pcall(function()
-local c = plr.Character
-if c then
-for _, tag in ipairs({ "FustAdmin", "FustMod", "Admin", "Moderator" }) do
-if CollectionService:HasTag(c, tag) then
-isAdm = true
-table.insert(found, plr.Name .. " (char:" .. tag .. ")")
-break
-end
-end
-end
-end)
-end
--- 5. GroupRole — если у игрока роль Owner/Admin/Moderator в какой-то группе
---    (тяжёлая операция, делаем редко — GetRankInGroup кешируется)
-if not isAdm then
-pcall(function()
--- Проверяем только если игра дала плейс-специфичную группу
-local placeGroup = nil
-pcall(function()
--- FUST: пробуем common survival group IDs
-for _, gid in ipairs({ 0 }) do
--- placeholder: реальный group ID нужно узнать из игры
-end
-end)
-end)
-end
-end
-end
-AdminScan_List = found
-AdminScan_Count = #found
-if #found > 0 then
-AdminScan_Names = table.concat(found, ", ")
-if not AdminScan_LastJournal or os.clock() - AdminScan_LastJournal > 30 then
-AdminScan_LastJournal = os.clock()
-journal("АДМИН-ЧЕК: обнаружено " .. #found .. " — " .. AdminScan_Names)
-end
-else
-AdminScan_Names = ""
-end
-end
-AdminScan_LastJournal = 0
-task.spawn(function()
-while true do
-task.wait(5)
-if getgenv().FUST_SESSION ~= FUST_SESSION then break end
-pcall(adminScanTick)
-end
-end)
-HttpService = game:GetService("HttpService")
-CONFIG_FILE = "FUST_config.json"
-function colorToTable(c)
-return {
-R = math.floor(c.R * 255 + 0.5),
-G = math.floor(c.G * 255 + 0.5),
-B = math.floor(c.B * 255 + 0.5),
-}
-end
-function tableToColor(t)
-if type(t) ~= "table" then
-return nil
-end
-return Color3.fromRGB(tonumber(t.R) or 0, tonumber(t.G) or 0, tonumber(t.B) or 0)
-end
-function saveConfig()
-local okFile, err = pcall(function()
-local wl = {}
-for name in pairs(Whitelist) do
-table.insert(wl, name)
-end
-table.sort(wl)
-local hotkeyKey, hotkeyMode = nil, nil
-if AimHotkeyObj and AimHotkeyObj.Value and AimHotkeyObj.Value ~= "None" and AimHotkeyObj.Get then
-local okHK, hkKey, hkMode = pcall(function()
-return AimHotkeyObj:Get()
-end)
-if okHK and type(hkKey) == "string" and hkKey ~= "" then
-hotkeyKey = hkKey
-hotkeyMode = (hkMode == "Hold" or hkMode == "Always") and hkMode or "Toggle"
-end
-end
-local cfg = {
-ESP = {
-Enabled = S.ESP.Enabled,
-Box = S.ESP.Box,
-Chams = S.ESP.Chams,
-ChamsTransparency = S.ESP.ChamsTransparency,
-Name = S.ESP.Name,
-Item = S.ESP.Item,
-Distance = S.ESP.Distance,
-HealthBar = S.ESP.HealthBar,
-MaxDistance = S.ESP.MaxDistance,
-DistanceScale = S.ESP.DistanceScale,
-TeamCheck = S.ESP.TeamCheck,
-},
-BoxColor = colorToTable(S.ESPColors.Box),
-NPCColors = {
-Guard = colorToTable(NPC_CAT_COLORS.Guard),
-Peaceful = colorToTable(NPC_CAT_COLORS.Peaceful),
-Animal = colorToTable(NPC_CAT_COLORS.Animal),
-Sleeper = colorToTable(NPC_CAT_COLORS.Sleeper),
-},
-Hitbox = {
-Enabled = S.Hitbox.Enabled,
-Size = S.Hitbox.Size,
-Transparency = S.Hitbox.Transparency,
-},
-FullBright = S.FullBright,
-NoDecoration = S.NoDecoration,
-NoGrass = S.NoGrass,
-NoFog = S.NoFog,
-Bullets = {
-Enabled = S.Bullets.Enabled,
-Style = S.Bullets.Style or "Луч",
-Width = S.Bullets.Width,
-Transparency = S.Bullets.Transparency,
-LifeTime = S.Bullets.LifeTime,
-TeamCheck = S.Bullets.TeamCheck,
-Color = colorToTable(S.Bullets.Color),
-},
-CrosshairV = {
-Enabled = CH.Enabled,
-Rainbow = CH.Rainbow,
-Length = CH.Length,
-Gap = CH.Gap,
-Thickness = CH.Thickness,
-Dot = CH.Dot,
-RotationSpeed = CH.RotationSpeed,
-Pulse = CH.Pulse,
-PulseSpeed = CH.PulseSpeed,
-FollowTarget = CH.FollowTarget,
-FollowSmooth = CH.FollowSmooth,
-FollowAimPoint = CH.FollowAimPoint,
-},
-Furniture = {
-Enabled = (FurnitureChams and FurnitureChams.Enabled) or false,
-Color = colorToTable((FurnitureChams and FurnitureChams.Color) or Color3.fromRGB(100, 200, 255)),
-Transparency = (FurnitureChams and FurnitureChams.Transparency) or 0.4,
-},
-NPC = {
-ESP = S.NPC.ESP,
-CatGuards = S.NPC.CatGuards,
-CatPeaceful = S.NPC.CatPeaceful,
-CatAnimals = S.NPC.CatAnimals,
-CatSleepers = S.NPC.CatSleepers,
-Box = S.NPC.Box,
-Name = S.NPC.Name,
-Item = S.NPC.Item,
-Distance = S.NPC.Distance,
-HealthBar = S.NPC.HealthBar,
-Chams = S.NPC.Chams,
-ChamsTransparency = S.NPC.ChamsTransparency,
-MaxDistance = S.NPC.MaxDistance,
-HitboxEnabled = S.NPC.HitboxEnabled,
-HitboxSize = S.NPC.HitboxSize,
-HitboxTransparency = S.NPC.HitboxTransparency,
-HitboxAnimals = S.NPC.HitboxAnimals,
-HitboxSleepers = S.NPC.HitboxSleepers,
-},
-Aim = {
-Enabled = Aim.Enabled,
-ShowFOV = Aim.ShowFOV,
-FovColorNoTarget = colorToTable(Aim.FovColorNoTarget),
-FovColorTarget = colorToTable(Aim.FovColorTarget),
-FovThickness = Aim.FovThickness,
-FovSpin = Aim.FovSpin,
-FOV = Aim.FOV,
-Distance = Aim.Distance,
-Smooth = Aim.Smooth,
-Prediction = Aim.Prediction,
-Part = Aim.Part,
-Priority = Aim.Priority,
-WallCheck = Aim.WallCheck,
-TeamCheck = Aim.TeamCheck,
-Crosshair = CH.Enabled,
-Targets = (function()
-local t = {}
-if Aim.TargetsPlayers then
-table.insert(t, "Игроки")
-end
-if Aim.TargetsNPC then
-table.insert(t, "Боты и НПС")
-end
-if Aim.TargetsAnimals then
-table.insert(t, "Животные")
-end
-if Aim.TargetsSleepers then
-table.insert(t, "Слиперы")
-end
-if Aim.TargetsCopters then
-table.insert(t, "Коптеры")
-end
-return t
-end)(),
-AutoPredict = Aim.AutoPredict,
-AutoPredictK = Aim.AutoPredictK,
-HotkeyKey = hotkeyKey,
-HotkeyMode = hotkeyMode,
-},
-AntiRecoil = {
-Enabled = AntiRecoil.Enabled,
-Rollback = AntiRecoil.Rollback,
-Offset = AntiRecoil.Offset,
-Drift = AntiRecoil.Drift,
-DriftStrength = AntiRecoil.DriftStrength,
-Threshold = AntiRecoil.Threshold,
-},
-AntiShake = {
-Enabled = AntiShake.Enabled,
-Roll = AntiShake.Roll,
-Position = AntiShake.Position,
-Oscillation = AntiShake.Oscillation,
-},
-AutoAim = {
-Enabled = AutoAim.Enabled,
-Radius = AutoAim.Radius,
-},
-Evil = {
-Enabled = Evil.Enabled,
-AutoPred = Evil.AutoPred,
-Snipe = Evil.Snipe,
-K = Evil.K,
-},
-HUD = {
-Enabled = S.HUD.Enabled,
-Size = S.HUD.Size,
-BgTransparency = S.HUD.BgTransparency,
-TextTransparency = S.HUD.TextTransparency,
-Corner = S.HUD.Corner,
-ShowTPS = S.HUD.ShowTPS,
-ShowBg = S.HUD.ShowBg,
-ShowWeapon = S.HUD.ShowWeapon,
-AmmoWarn = S.HUD.AmmoWarn,
-},
-Loot = {
-Enabled = S.Loot.Enabled,
-Owner = S.Loot.Owner,
-Slots = S.Loot.Slots,
-Distance = S.Loot.Distance,
-Box = S.Loot.Box,
-Chams = S.Loot.Chams,
-MaxDistance = S.Loot.MaxDistance,
-DebugLog = S.Loot.DebugLog,
-},
-LootColor = colorToTable(LOOT_COLOR),
-LootC = {
-Enabled = S.LootC.Enabled,
-Name = S.LootC.Name,
-Distance = S.LootC.Distance,
-Box = S.LootC.Box,
-MaxDistance = S.LootC.MaxDistance,
-},
-LootCColor = colorToTable(LOOTC_COLOR),
-Whitelist = wl,
-}
-writefile(CONFIG_FILE, HttpService:JSONEncode(cfg))
-journal("КОНФИГ СОХРАНЁН")
-end)
-return okFile, err
-end
-function applyFlag(key, value)
-local obj = UIRegistry[key]
-if obj and value ~= nil and obj.Set then
-pcall(function()
-obj:Set(value)
-end)
-end
-end
-function loadConfig()
-if type(isfile) ~= "function" or not isfile(CONFIG_FILE) then
-return false, "конфиг ещё не сохранялся"
-end
-local okFile, err = pcall(function()
-local cfg = HttpService:JSONDecode(readfile(CONFIG_FILE))
-if type(cfg.ESP) == "table" then
-applyFlag("ESPEnabled", cfg.ESP.Enabled)
-applyFlag("ESPBox", cfg.ESP.Box)
-applyFlag("ESPChams", cfg.ESP.Chams)
-applyFlag("ESPChamsTransparency", cfg.ESP.ChamsTransparency)
-applyFlag("ESPName", cfg.ESP.Name)
-applyFlag("ESPItem", cfg.ESP.Item)
-applyFlag("ESPDistance", cfg.ESP.Distance)
-applyFlag("ESPHealthBar", cfg.ESP.HealthBar)
-applyFlag("ESPMaxDistance", cfg.ESP.MaxDistance)
-if cfg.ESP.DistanceScale ~= nil then
-applyFlag("ESPDistanceScale", cfg.ESP.DistanceScale)
-end
-if cfg.ESP.TeamCheck ~= nil then
-applyFlag("ESPTeamCheck", cfg.ESP.TeamCheck)
-end
-end
-if type(cfg.NPC) == "table" then
-applyFlag("NPCEsp", cfg.NPC.ESP)
-applyFlag("NPCGuards", cfg.NPC.CatGuards)
-applyFlag("NPCPeaceful", cfg.NPC.CatPeaceful)
-applyFlag("NPCAnimals", cfg.NPC.CatAnimals)
-applyFlag("NPCSleepers", cfg.NPC.CatSleepers)
-applyFlag("NPCBox", cfg.NPC.Box)
-applyFlag("NPCName", cfg.NPC.Name)
-applyFlag("NPCItem", cfg.NPC.Item)
-applyFlag("NPCDistance", cfg.NPC.Distance)
-applyFlag("NPCHealthBar", cfg.NPC.HealthBar)
-applyFlag("NPCChams", cfg.NPC.Chams)
-applyFlag("NPCChamsTransparency", cfg.NPC.ChamsTransparency)
-applyFlag("NPCMaxDistance", cfg.NPC.MaxDistance)
-applyFlag("NPCHitboxEnabled", cfg.NPC.HitboxEnabled)
-applyFlag("NPCHitboxSize", cfg.NPC.HitboxSize)
-applyFlag("NPCHitboxTransparency", cfg.NPC.HitboxTransparency)
-if cfg.NPC.HitboxAnimals ~= nil then
-applyFlag("NPCHitboxAnimals", cfg.NPC.HitboxAnimals)
-end
-if cfg.NPC.HitboxSleepers ~= nil then
-applyFlag("NPCHitboxSleepers", cfg.NPC.HitboxSleepers)
-end
-end
-if type(cfg.NPCColors) == "table" then
-for _, catName in ipairs({ "Guard", "Peaceful", "Animal", "Sleeper" }) do
-local catColor = tableToColor(cfg.NPCColors[catName])
-if catColor and NPC_CAT_COLORS[catName] then
-NPC_CAT_COLORS[catName] = catColor
-local catPicker = UIRegistry["NPCColor" .. catName]
-if catPicker and catPicker.Set then
-pcall(function()
-catPicker:Set(catColor)
-end)
-end
-end
-end
-end
-local boxColor = tableToColor(cfg.BoxColor)
-if boxColor then
-S.ESPColors.Box = boxColor
-if UIRegistry.ESPBoxColor and UIRegistry.ESPBoxColor.Set then
-pcall(function()
-UIRegistry.ESPBoxColor:Set(boxColor)
-end)
-end
-end
-if type(cfg.Hitbox) == "table" then
-applyFlag("HitboxEnabled", cfg.Hitbox.Enabled)
-applyFlag("HitboxSize", cfg.Hitbox.Size)
-applyFlag("HitboxTransparency", cfg.Hitbox.Transparency)
-end
-applyFlag("FullBright", cfg.FullBright)
-applyFlag("NoDecoration", cfg.NoDecoration)
-applyFlag("NoGrass", cfg.NoGrass)
-applyFlag("NoFog", cfg.NoFog)
-if type(cfg.Bullets) == "table" then
-applyFlag("BulletsEnabled", cfg.Bullets.Enabled)
-local bstyle = cfg.Bullets.Style
-if bstyle == "Квадратный" then
-bstyle = "Луч"
-end
-if bstyle then
-applyFlag("BulletsStyle", bstyle)
-end
-applyFlag("BulletsWidth", cfg.Bullets.Width)
-applyFlag("BulletsTransparency", cfg.Bullets.Transparency)
-applyFlag("BulletsLifeTime", cfg.Bullets.LifeTime or cfg.Bullets.Fade)
-applyFlag("BulletsTeamCheck", cfg.Bullets.TeamCheck)
-local bcol = tableToColor(cfg.Bullets.Color)
-if bcol and UIRegistry.BulletsColor and UIRegistry.BulletsColor.Set then
-pcall(function() UIRegistry.BulletsColor:Set(bcol) end)
-end
-end
-if type(cfg.CrosshairV) == "table" then
-local c = cfg.CrosshairV
-applyFlag("CHEnabled", c.Enabled)
-applyFlag("CHRainbow", c.Rainbow)
-applyFlag("CHLength", c.Length)
-applyFlag("CHGap", c.Gap)
-applyFlag("CHThickness", c.Thickness)
-applyFlag("CHDot", c.Dot)
-applyFlag("CHRotation", c.RotationSpeed)
-applyFlag("CHPulse", c.Pulse)
-applyFlag("CHPulseSpeed", c.PulseSpeed)
-applyFlag("CHFollowTarget", c.FollowTarget)
-applyFlag("CHFollowSmooth", c.FollowSmooth)
-applyFlag("CHFollowAim", c.FollowAimPoint)
-end
-if type(cfg.Furniture) == "table" then
-applyFlag("FurnitureChams", cfg.Furniture.Enabled)
-applyFlag("FurnitureChamsTransparency", cfg.Furniture.Transparency)
-local fcol = tableToColor(cfg.Furniture.Color)
-if fcol and UIRegistry.FurnitureChamsColor and UIRegistry.FurnitureChamsColor.Set then
-pcall(function() UIRegistry.FurnitureChamsColor:Set(fcol) end)
-end
-end
-if type(cfg.AntiRecoil) == "table" then
-applyFlag("AntiRecoilEnabled", cfg.AntiRecoil.Enabled)
-applyFlag("AntiRecoilRollback", cfg.AntiRecoil.Rollback)
-applyFlag("AntiRecoilOffset", cfg.AntiRecoil.Offset)
-applyFlag("AntiRecoilDrift", cfg.AntiRecoil.Drift)
-applyFlag("AntiRecoilDriftStrength", cfg.AntiRecoil.DriftStrength)
-applyFlag("AntiRecoilThreshold", cfg.AntiRecoil.Threshold)
-end
-if type(cfg.AntiShake) == "table" then
-applyFlag("AntiShakeEnabled", cfg.AntiShake.Enabled)
-applyFlag("AntiShakeRoll", cfg.AntiShake.Roll)
-applyFlag("AntiShakePosition", cfg.AntiShake.Position)
-applyFlag("AntiShakeOscillation", cfg.AntiShake.Oscillation)
-end
-if type(cfg.AutoAim) == "table" then
-applyFlag("AutoAimEnabled", cfg.AutoAim.Enabled)
-applyFlag("AutoAimRadius", cfg.AutoAim.Radius)
-end
-if type(cfg.HUD) == "table" then
-applyFlag("HUDEnabled", cfg.HUD.Enabled)
-applyFlag("HUDSize", cfg.HUD.Size)
-applyFlag("HUDBgTransparency", cfg.HUD.BgTransparency)
-applyFlag("HUDTextTransparency", cfg.HUD.TextTransparency)
-if cfg.HUD.Corner ~= nil then
-applyFlag("HUDCorner", cfg.HUD.Corner)
-end
-applyFlag("HUDShowTPS", cfg.HUD.ShowTPS)
-applyFlag("HUDShowBg", cfg.HUD.ShowBg)
-applyFlag("HUDShowWeapon", cfg.HUD.ShowWeapon)
-applyFlag("HUDAmmoWarn", cfg.HUD.AmmoWarn)
-end
-if type(cfg.Loot) == "table" then
-applyFlag("LootEnabled", cfg.Loot.Enabled)
-applyFlag("LootOwner", cfg.Loot.Owner)
-applyFlag("LootSlots", cfg.Loot.Slots)
-applyFlag("LootDistance", cfg.Loot.Distance)
-applyFlag("LootBox", cfg.Loot.Box)
-applyFlag("LootChams", cfg.Loot.Chams)
-applyFlag("LootMaxDistance", cfg.Loot.MaxDistance)
-applyFlag("LootDebugLog", cfg.Loot.DebugLog)
-end
-if type(cfg.LootC) == "table" then
-applyFlag("LootCEnabled", cfg.LootC.Enabled)
-applyFlag("LootCName", cfg.LootC.Name)
-applyFlag("LootCDistance", cfg.LootC.Distance)
-applyFlag("LootCBox", cfg.LootC.Box)
-applyFlag("LootCMaxDistance", cfg.LootC.MaxDistance)
-end
-local lootColor = tableToColor(cfg.LootColor)
-if lootColor
-and math.abs(lootColor.R - 0 / 255) < 0.004
-and math.abs(lootColor.G - 105 / 255) < 0.004
-and math.abs(lootColor.B - 45 / 255) < 0.004 then
-lootColor = nil
-end
-if lootColor then
-LOOT_COLOR = lootColor
-if UIRegistry.LootColor and UIRegistry.LootColor.Set then
-pcall(function()
-UIRegistry.LootColor:Set(lootColor)
-end)
-end
-end
-local lootCColor = tableToColor(cfg.LootCColor)
-if lootCColor then
-LOOTC_COLOR = lootCColor
-if UIRegistry.LootCColor and UIRegistry.LootCColor.Set then
-pcall(function()
-UIRegistry.LootCColor:Set(lootCColor)
-end)
-end
-end
-if type(cfg.Aim) == "table" then
-local a = cfg.Aim
-applyFlag("AimEnabled", a.Enabled)
-applyFlag("AimShowFOV", a.ShowFOV)
-local fovNoColor = tableToColor(a.FovColorNoTarget)
-if fovNoColor then
-Aim.FovColorNoTarget = fovNoColor
-pcall(function()
-if UIRegistry.AimFovColorNo and UIRegistry.AimFovColorNo.Set then
-UIRegistry.AimFovColorNo:Set(fovNoColor)
-end
-end)
-end
-local fovYesColor = tableToColor(a.FovColorTarget)
-if fovYesColor then
-Aim.FovColorTarget = fovYesColor
-pcall(function()
-if UIRegistry.AimFovColorYes and UIRegistry.AimFovColorYes.Set then
-UIRegistry.AimFovColorYes:Set(fovYesColor)
-end
-end)
-end
-applyFlag("AimFovThickness", a.FovThickness)
-applyFlag("AimFovSpin", a.FovSpin)
-applyFlag("AimFOV", a.FOV)
-applyFlag("AimDistance", a.Distance)
-applyFlag("AimSmooth", a.Smooth)
-applyFlag("AimPrediction", a.Prediction)
-applyFlag("AimAutoPredict", a.AutoPredict)
-applyFlag("AimAutoPredictK", a.AutoPredictK)
-applyFlag("AimWallCheck", a.WallCheck)
-applyFlag("AimTeamCheck", a.TeamCheck)
-applyFlag("CHEnabled", a.Crosshair)
-if a.Part and table.find(AIM_PARTS, a.Part) then
-applyFlag("AimPart", AIM_PART_TO_LABEL[a.Part])
-end
-if a.Priority == "Прицел" or a.Priority == "Дистанция" then
-applyFlag("AimPriority", a.Priority)
-end
-if type(a.Targets) == "table" then
-applyFlag("AimTargets", a.Targets)
-end
-if type(a.HotkeyKey) == "string" and UIRegistry.AimHotkey then
-local short = string.gsub(a.HotkeyKey, "^Enum%.KeyCode%.", "")
-if short ~= "" and short ~= "Backspace" then
-local okEnum, enumKey = pcall(function()
-return Enum.KeyCode[short]
-end)
-if okEnum and enumKey then
-local hkMode = (a.HotkeyMode == "Hold" or a.HotkeyMode == "Always") and a.HotkeyMode or "Toggle"
-AimHotkeyBusy = true
-applyFlag("AimHotkey", { Mode = hkMode, Key = enumKey })
-AimHotkeyBusy = false
-end
-end
-if type(cfg.Evil) == "table" then
-local ev = cfg.Evil
-applyFlag("EvilEnabled", ev.Enabled)
-applyFlag("EvilAutoPred", ev.AutoPred)
-applyFlag("EvilSnipe", ev.Snipe)
-applyFlag("EvilK", ev.K)
-end
-end
-end
-if type(cfg.Whitelist) == "table" then
-table.clear(Whitelist)
-for _, name in ipairs(cfg.Whitelist) do
-if type(name) == "string" then
-Whitelist[name] = true
-end
-end
-rebuildPlayerList()
-end
-end)
-return okFile, err
-end
--- 0.55: старый одиночный конфиг (FUST_config.json, кнопки «Сохранить/
--- Загрузить конфиг») убран. Вместо него — УЛУЧШЕННЫЕ КОНФИГИ со списком
--- и подтверждением перезаписи: подвкладка «Конфиги» на этой же странице.
-espDrawings = {}
-hitboxOriginals = {} 
-ChamsCreateBlocked = false 
-LootChamsBlocked = false 
-LootChamsBlockedAt = 0 
-botEspDrawings = {}
-npcHitboxOriginals = {}
-function botEnsureDrawings(model)
-local ed = botEspDrawings[model]
-if not ed then
-ed = {
-Box = Drawing.new("Square"),
-Name = Drawing.new("Text"),
-Distance = Drawing.new("Text"),
-Item = Drawing.new("Text"),
-HealthBarBg = Drawing.new("Line"),
-HealthBar = Drawing.new("Line"),
-HealthText = Drawing.new("Text"),
-}
-ed.Box.Filled = false
-ed.Box.Thickness = 1
-for _, key in ipairs({ "Name", "Distance", "HealthText", "Item" }) do
-ed[key].Center = true
-ed[key].Outline = true
-ed[key].Font = Drawing.Fonts.Plex
-end
-ed.Name.Size = 14
-ed.Distance.Size = 13
-ed.HealthText.Size = 11
-ed.HealthText.Center = false
-ed.Item.Size = 12
-ed.HealthBarBg.Thickness = 3
-ed.HealthBarBg.Color = Color3.fromRGB(0, 0, 0)
-ed.HealthBar.Thickness = 1.5
-botEspDrawings[model] = ed
-end
-return ed
-end
-function botRemoveDrawings(model)
-local ed = botEspDrawings[model]
-if ed then
-for _, obj in pairs(ed) do
-pcall(function()
-obj:Remove()
-end)
-end
-botEspDrawings[model] = nil
-end
-end
--- 0.53: ПУЛИ (ТРЕЙСЕРЫ) — ДВИЖОК VOMAGLA 1-в-1. Перехватываются РЕАЛЬНЫЕ
--- выстрелы: hookmetamethod __namecall ловит Raycast у Workspace, луч длиннее
--- 50 стадов и не дальше 5 м от камеры = чей-то выстрел вплотную к тебе
--- (практически всегда — твой). Старый детектор «быстрая часть + прямая»
--- СПАМИЛ: считал пулями любые летящие части, в т.ч. от бегущих игроков и
--- тимейтов — УДАЛЁН. Пул Beam'ов VOMAGLA: Part + 2 Attachment + Beam
--- (FaceCamera, LightEmission 1, TextureLength/Speed 2).
-local btPool, btPoolSize = {}, 0
-local btActive = {}
-local function btGet()
-if btPoolSize > 0 then
-local p = btPool[btPoolSize]
-btPool[btPoolSize] = nil
-btPoolSize = btPoolSize - 1
-return p
-end
-local p = Instance.new("Part")
-p.Anchored = true
-p.CanCollide = false
-p.Transparency = 1
-p.Size = Vector3.new(0.1, 0.1, 0.1)
-local a0 = Instance.new("Attachment", p)
-a0.Name = "A0"
-local a1 = Instance.new("Attachment", p)
-a1.Name = "A1"
-local b = Instance.new("Beam")
-b.Name = "B"
-b.Attachment0 = a0
-b.Attachment1 = a1
-b.FaceCamera = true
-b.LightEmission = 1
-b.LightInfluence = 0
-b.TextureLength = 2
-b.TextureSpeed = 2
-b.Parent = p
-return p
-end
-local function btRelease(p, b)
-if b then
-b.Enabled = false
-end
-if p then
-p.Parent = nil
-btPoolSize = btPoolSize + 1
-btPool[btPoolSize] = p
-end
-end
-function btDestroyAll()
-for i = #btActive, 1, -1 do
-local t = btActive[i]
-if t and t.p then
-pcall(function() t.p:Destroy() end)
-end
-btActive[i] = nil
-end
-for i = 1, btPoolSize do
-pcall(function() btPool[i]:Destroy() end)
-end
-btPool = {}
-btPoolSize = 0
-end
--- ТИМ ЧЕК ПУЛЬ: если стреляли вплотную к камере и ближе всех к точке
--- выстрела стоит тимейт — его пули не рисуем (антиспам от своих).
-local function btIsTeammateShot(origin)
-if not S.Bullets.TeamCheck then
-return false
-end
-local myTeam = LocalPlayer.Team
-if not myTeam then
-return false
-end
-for _, plr in ipairs(Players:GetPlayers()) do
-if plr ~= LocalPlayer and plr.Team == myTeam then
-local c = plr.Character
-local r = c and c:FindFirstChild("HumanoidRootPart")
-if r and (r.Position - origin).Magnitude < 6 then
-return true
-end
-end
-end
-return false
-end
-function btCreateTrace(startPos, endPos)
-if not S.Bullets.Enabled then
 return
 end
 local camera = Workspace.CurrentCamera
-if camera then
-local d = (startPos - camera.CFrame.Position).Magnitude
-if d < 4 then
-startPos = (camera.CFrame * CFrame.new(2.5, -1.5, -1)).Position
+if not camera then return end
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+if not myRoot then
+for _, lbl in ipairs(layLabels) do
+pcall(function() lbl.Visible = false end)
 end
-end
-local p = btGet()
-p.Parent = Workspace
-local a0 = p:FindFirstChild("A0")
-local a1 = p:FindFirstChild("A1")
-if a0 then
-a0.WorldPosition = startPos
-end
-if a1 then
-a1.WorldPosition = endPos
-end
-local b = p:FindFirstChild("B")
-if not b then
-btRelease(p)
 return
 end
-b.Color = ColorSequence.new(S.Bullets.Color)
-b.Transparency = NumberSequence.new(S.Bullets.Transparency)
-b.Texture = S.Bullets.TextureID
-b.Width0 = S.Bullets.Width
-b.Width1 = S.Bullets.Width
-b.Enabled = true
-btActive[#btActive + 1] = { p = p, b = b, start = os.clock() }
+if not layEnsure() then return end
+local now = os.clock()
+if now - layUpdateAt < 0.25 then return end
+layUpdateAt = now
+-- 0.75 ТЗ 10 (Visible only): позиция камеры ОДИН раз на весь проход
+-- (не в цикле по игрокам); espVisState сама кэширует лучи на 0.2с,
+-- как у ESP VisCheck — рейкастов не больше, чем уже было у VisCheck.
+local layCamPos = camera.CFrame.Position
+local y = 120
+local used = 0
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= LocalPlayer and y < 480 then
+local model = plr.Character
+local hum = model and model:FindFirstChildOfClass("Humanoid")
+local root = model and model:FindFirstChild("HumanoidRootPart")
+local head = model and model:FindFirstChild("Head")
+if hum and root and hum.Health > 0 then
+-- 0.75 ТЗ 10 (Visible only): если включён VisOnly — показываем только
+-- игроков с ПРЯМОЙ видимостью от камеры (espVisState: "vis"). "wall" =
+-- за стеной, "hb" = виден только хитбокс — оба не попадают в список.
+-- В игру ничего не пишет, E-19 чисто (только чтение позиций/лучи).
+local visOk = true
+if LAY.VisOnly then
+visOk = false
+pcall(function()
+if type(espVisState) == "function" then
+visOk = (espVisState(model, root, layCamPos, now) == "vis")
 end
-function FUST_TracersUpdate()
-if #btActive == 0 then
+end)
+end
+if visOk then
+-- куда смотрит игрок: HRP.LookVector; на кого — направление к моему HRP
+local okA, dot = pcall(function()
+local look = root.CFrame.LookVector
+local toMe = (myRoot.Position - root.Position).Unit
+return look:Dot(toMe)
+end)
+if okA and dot ~= nil then
+local pct = math.floor(math.clamp(dot, -1, 1) * 100)
+local status, col
+if dot >= (LAY.Threshold or 0.95) then
+status = "СМОТРИТ НА ТЕБЯ"
+col = LAY.ColorLooking
+elseif dot >= (LAY.Threshold or 0.95) - 0.05 then
+status = "возможно"
+col = LAY.ColorMaybe
+else
+status = "не смотрит"
+col = LAY.ColorNot
+end
+used = used + 1
+pcall(function()
+local lbl = layGetLabel(used)
+lbl.TextSize = math.clamp(LAY.TextSize or 12, 8, 20)
+lbl.TextColor3 = col
+lbl.Text = string.format("%s: %s (%d%%)", plr.DisplayName, status, pct)
+lbl.Position = UDim2.new(0, 12, 0, y)
+lbl.Visible = true
+end)
+y = y + 18
+end
+end
+end
+end
+end
+-- скрываем неиспользуемые лейблы пула
+for i = used + 1, #layLabels do
+pcall(function() layLabels[i].Visible = false end)
+end
+end
+-- Self ESP: Drawing на своём персонаже (0.76: +скелет/чамс/vis-only/origin/
+-- толщина/прозрачность/6 цветов + self weapon chams). Drawing — через
+-- SafeDrawing (без Drawing работает тихо). Чамс — клиентский Highlight
+-- (Adornee=myChar/myTool, AlwaysOnTop), НЕ пишем в свойства персонажа/оружия.
+SE_SKEL_MAX = 16 -- максимум линий скелета (R15 ~15, R6 ~5)
+function seEnsure()
+if seDraw.Box then return end
+seDraw.Box = SafeDrawing("Square")
+seDraw.Name = SafeDrawing("Text")
+seDraw.Health = SafeDrawing("Text")
+seDraw.Tracer = SafeDrawing("Line")
+seDraw.Skel = {} -- пул линий скелета (правило 0.65 — НЕ в кадре)
+for i = 1, SE_SKEL_MAX do
+seDraw.Skel[i] = SafeDrawing("Line")
+end
+pcall(function()
+if seDraw.Box then
+seDraw.Box.Filled = false
+seDraw.Box.Thickness = 1
+seDraw.Box.Visible = false
+end
+if seDraw.Name then
+seDraw.Name.Center = true
+seDraw.Name.Outline = true
+seDraw.Name.Font = Drawing.Fonts.Plex
+seDraw.Name.Size = 13
+seDraw.Name.Visible = false
+end
+if seDraw.Health then
+seDraw.Health.Center = true
+seDraw.Health.Outline = true
+seDraw.Health.Font = Drawing.Fonts.Plex
+seDraw.Health.Size = 12
+seDraw.Health.Visible = false
+end
+if seDraw.Tracer then
+seDraw.Tracer.Thickness = 1
+seDraw.Tracer.Visible = false
+end
+for i = 1, SE_SKEL_MAX do
+if seDraw.Skel[i] then
+seDraw.Skel[i].Thickness = 1
+seDraw.Skel[i].Visible = false
+end
+end
+end)
+end
+-- 0.76: скрыть все Drawing Self ESP (включая пул скелета)
+local function seHideAllDraw()
+pcall(function() if seDraw.Box then seDraw.Box.Visible = false end end)
+pcall(function() if seDraw.Name then seDraw.Name.Visible = false end end)
+pcall(function() if seDraw.Health then seDraw.Health.Visible = false end end)
+pcall(function() if seDraw.Tracer then seDraw.Tracer.Visible = false end end)
+if seDraw.Skel then
+for i = 1, SE_SKEL_MAX do
+pcall(function() if seDraw.Skel[i] then seDraw.Skel[i].Visible = false end end)
+end
+end
+end
+function seUpdate()
+seEnsure()
+if not seDraw.Box then return end
+if not SE.Enabled and not WC.SelfEnabled then
+seHideAllDraw()
 return
 end
-local lt = math.max(S.Bullets.LifeTime or 0.5, 0.05)
-local nowT = os.clock()
-for i = #btActive, 1, -1 do
-local t = btActive[i]
-local p, b = t.p, t.b
-if not p or not p.Parent then
-table.remove(btActive, i)
-else
-local alpha = 1 - ((nowT - t.start) / lt)
-if alpha <= 0 then
-btRelease(p, b)
-table.remove(btActive, i)
-elseif b then
-b.Transparency = NumberSequence.new(alpha * S.Bullets.Transparency)
+local camera = Workspace.CurrentCamera
+if not camera then
+seHideAllDraw()
+return
 end
+local myChar = LocalPlayer.Character
+local root = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local head = myChar and myChar:FindFirstChild("Head")
+local hum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+if not root or not head or not hum then
+seHideAllDraw()
+return
 end
-end
-end
-function setBulletsEnabled(on)
-if not on then
-btDestroyAll()
-end
-end
-FUST_BulletsSet = setBulletsEnabled
-do
-local hookOK = (type(hookmetamethod) == "function")
-and (type(getnamecallmethod) == "function")
-and (type(newcclosure) == "function")
-if hookOK then
-local okH, errH = pcall(function()
-local old
-old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-local method = getnamecallmethod()
-if method == "Raycast" and self == Workspace and S.Bullets.Enabled then
-local origin, direction, rayParams = ...
-if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
-local mag = direction.Magnitude
-local cam = Workspace.CurrentCamera
-local camPos = cam and cam.CFrame.Position
-if mag > 50 and camPos and (origin - camPos).Magnitude <= 5 then
-if not btIsTeammateShot(origin) then
-local result = old(self, ...)
-if result then
-task.spawn(btCreateTrace, origin, result.Position)
-end
-return result
-end
-end
-end
-end
-return old(self, ...)
-end))
-return old
+local okS, sp = pcall(function()
+return camera:WorldToViewportPoint(root.Position)
 end)
-if okH then
-print("[FUST] Пули: перехват выстрелов активен (движок VOMAGLA)")
+local okH, hs = pcall(function()
+return camera:WorldToViewportPoint(head.Position)
+end)
+if not okS or not sp or sp.Z <= 0 then
+seHideAllDraw()
+-- 0.76: чамс/оружие работают даже когда мы не на экране (Highlight AlwaysOnTop)
+-- поэтому продолжаем, а не return
 else
-warn("[FUST] Пули: hookmetamethod не сработал — трейсеров не будет: " .. tostring(errH))
-end
+-- высота бокса: ноги (sp) до головы (hs)
+local h = math.abs((okH and hs and hs.Y or sp.Y + 40) - sp.Y)
+if h < 24 then h = 24 end
+local w = h * 0.55
+local bx = sp.X - w / 2
+local by = sp.Y - h
+local th = math.max(SE.Thickness or 1.5, 0.5)
+local tr = math.clamp(SE.Transparency or 0.1, 0, 1)
+if not SE.Enabled then
+seHideAllDraw()
 else
-warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры пуль недоступны")
-end
-end
-
-function removeEspDrawings(plr)
-local ed = espDrawings[plr]
-if ed then
-for _, obj in pairs(ed) do
+if SE.Box then
 pcall(function()
-obj:Remove()
+seDraw.Box.Position = Vector2.new(bx, by)
+seDraw.Box.Size = Vector2.new(w, h)
+seDraw.Box.Color = SE.ColorBox
+seDraw.Box.Thickness = th
+seDraw.Box.Transparency = tr
+seDraw.Box.Visible = true
 end)
-end
-espDrawings[plr] = nil
-end
-end
-function ensureEspDrawings(plr)
-local ed = espDrawings[plr]
-if not ed then
-ed = {
-Box = Drawing.new("Square"),
-Name = Drawing.new("Text"),
-Distance = Drawing.new("Text"),
-Item = Drawing.new("Text"),
-HealthBarBg = Drawing.new("Line"),
-HealthBar = Drawing.new("Line"),
-HealthText = Drawing.new("Text"),
-}
-ed.Box.Filled = false
-ed.Box.Thickness = 1
-for _, key in ipairs({ "Name", "Distance", "HealthText", "Item" }) do
-ed[key].Center = true
-ed[key].Outline = true
-ed[key].Font = Drawing.Fonts.Plex
-end
-ed.Name.Size = 14
-ed.Distance.Size = 13
-ed.HealthText.Size = 11
-ed.HealthText.Center = false
-ed.Item.Size = 12
-ed.HealthBarBg.Thickness = 3
-ed.HealthBarBg.Color = Color3.fromRGB(0, 0, 0)
-ed.HealthBar.Thickness = 1.5
-espDrawings[plr] = ed
-end
-return ed
-end
-function hideEspDrawings(ed)
-ed.Box.Visible = false
-ed.Name.Visible = false
-ed.Distance.Visible = false
-ed.Item.Visible = false
-ed.HealthBarBg.Visible = false
-ed.HealthBar.Visible = false
-ed.HealthText.Visible = false
-end
-BOX_SIZE = Vector3.new(4, 6, 2.5)
-function botCleanupModel(model)
-local ed = botEspDrawings[model]
-if ed then
-hideEspDrawings(ed)
-end
-npcCategoryCache[model] = nil
-npcHorizontalSince[model] = nil
-local hl = model:FindFirstChild("PETUH_BotChams")
-if hl then
-pcall(function()
-hl:Destroy()
-end)
-end
-local orig = npcHitboxOriginals[model]
-if orig then
-pcall(function()
-if orig.Root and orig.Root.Parent then
-orig.Root.Size = orig.Size
-orig.Root.Transparency = orig.Transparency
-orig.Root.CanCollide = orig.CanCollide
-orig.Root.CanQuery = orig.CanQuery
-end
-end)
-npcHitboxOriginals[model] = nil
-end
-end
-function getScreenBox(camera, root)
-local camCF = camera.CFrame
-local camPos = camCF.Position
-local look = camCF.LookVector
-local cf = root.CFrame
-local hx, hy, hz = BOX_SIZE.X * 0.5, BOX_SIZE.Y * 0.5, BOX_SIZE.Z * 0.5
-local minX, minY = math.huge, math.huge
-local maxX, maxY = -math.huge, -math.huge
-for i = 0, 7 do
-local ox = (i % 2 == 0) and -hx or hx
-local oy = (i % 4 < 2) and -hy or hy
-local oz = (i < 4) and -hz or hz
-local corner = (cf * CFrame.new(ox, oy, oz)).Position
-local depth = (corner - camPos):Dot(look)
-if depth <= 0.1 then
-return nil
-end
-local pt = camera:WorldToViewportPoint(corner)
-if pt.X < minX then minX = pt.X end
-if pt.X > maxX then maxX = pt.X end
-if pt.Y < minY then minY = pt.Y end
-if pt.Y > maxY then maxY = pt.Y end
-end
-return Vector2.new(minX, minY), Vector2.new(maxX - minX, maxY - minY)
-end
-function espDistScale(dist, maxDist)
-if not S.ESP.DistanceScale then
-return 1, false
-end
-local limit = math.max(maxDist or 1000, 100)
-local t = math.clamp(dist / limit, 0, 1)
-return 1 - t * 0.55, true
-end
-ESP_VIS_COLOR_WALL = Color3.fromRGB(150, 150, 150)
-ESP_VIS_COLOR_HB = Color3.fromRGB(255, 190, 40)
-espVisCache = {}
-espVisCacheCount = 0
-espVisRayParams = RaycastParams.new()
-espVisRayParams.FilterType = Enum.RaycastFilterType.Exclude
-espVisRayParams.IgnoreWater = true
-function espVisCacheClear()
-table.clear(espVisCache)
-espVisCacheCount = 0
-end
-function espVisPointClear(camPos, char, point)
-if LocalPlayer.Character then
-espVisRayParams.FilterDescendantsInstances = { LocalPlayer.Character, char }
 else
-espVisRayParams.FilterDescendantsInstances = { char }
+pcall(function() seDraw.Box.Visible = false end)
 end
-return Workspace:Raycast(camPos, point - camPos, espVisRayParams) == nil
+if SE.Name then
+pcall(function()
+seDraw.Name.Position = Vector2.new(sp.X, by - 16)
+seDraw.Name.Text = LocalPlayer.DisplayName
+seDraw.Name.Color = SE.ColorName
+seDraw.Name.Visible = true
+end)
+else
+pcall(function() seDraw.Name.Visible = false end)
 end
-function espVisState(char, root, camPos, now)
-local hit = espVisCache[char]
-if hit and now - hit.at < 0.2 then
-return hit.state
+if SE.Health then
+pcall(function()
+local hp = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+local pct = math.floor(hp * 100)
+seDraw.Health.Position = Vector2.new(sp.X, by + h + 2)
+seDraw.Health.Text = tostring(math.floor(hum.Health + 0.5)) .. " / " .. tostring(math.floor(hum.MaxHealth + 0.5)) .. " HP (" .. pct .. "%)"
+seDraw.Health.Color = SE.ColorHealth
+seDraw.Health.Visible = true
+end)
+else
+pcall(function() seDraw.Health.Visible = false end)
 end
-if espVisCacheCount > 60 then
-table.clear(espVisCache)
-espVisCacheCount = 0
+if SE.Tracer then
+pcall(function()
+local view = camera.ViewportSize
+local origin = SE.TracerOrigin or "Низ экрана"
+local fromX, fromY
+if origin == "Центр экрана" then
+fromX, fromY = view.X / 2, view.Y / 2
+elseif origin == "Верх экрана" then
+fromX, fromY = view.X / 2, 0
+elseif origin == "Мышь" then
+local mp = UserInputService:GetMouseLocation()
+fromX, fromY = mp.X, mp.Y
+else -- "Низ экрана" (по умолчанию)
+fromX, fromY = view.X / 2, view.Y
 end
-local state = "vis"
-local head = char:FindFirstChild("Head") or char:FindFirstChild("UpperTorso")
-local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-local bodySeen = false
-if head and espVisPointClear(camPos, char, head.Position) then
-bodySeen = true
+seDraw.Tracer.From = Vector2.new(fromX, fromY)
+seDraw.Tracer.To = Vector2.new(sp.X, sp.Y)
+seDraw.Tracer.Color = SE.ColorTracer
+seDraw.Tracer.Thickness = th
+seDraw.Tracer.Transparency = tr
+seDraw.Tracer.Visible = true
+end)
+else
+pcall(function() seDraw.Tracer.Visible = false end)
 end
-if not bodySeen and torso and espVisPointClear(camPos, char, torso.Position) then
-bodySeen = true
+-- 0.76: SKELETON — Drawing-линии по Motor6D (R15) или упрощённо (R6).
+-- Пул SE_SKEL_MAX=16 линий — НЕ Instance.new в кадре (правило 0.65).
+local skelUsed = 0
+if SE.Skeleton and seDraw.Skel then
+local segs = {}
+pcall(function()
+for _, inst in ipairs(myChar:GetDescendants()) do
+if inst:IsA("Motor6D") and inst.Part0 and inst.Part1 then
+table.insert(segs, { inst.Part0.Position, inst.Part1.Position })
 end
-if not bodySeen then
-if S.ESP.VisHitbox and root then
-local hbSeen = false
-local half = root.Size * 0.5
-local pts = {
-root.Position,
-root.Position + Vector3.new(0, half.Y * 0.8, 0),
-root.Position - Vector3.new(0, half.Y * 0.8, 0),
-}
-for _, p in ipairs(pts) do
-if espVisPointClear(camPos, char, p) then
-hbSeen = true
+end
+end)
+-- R6 fallback: Motor6D нет — упрощённо Head/Torso/2 руки/2 ноги
+if #segs == 0 then
+local torso = myChar:FindFirstChild("Torso") or myChar:FindFirstChild("UpperTorso")
+if torso then
+local function pairOf(partName)
+local p = myChar:FindFirstChild(partName)
+if p then table.insert(segs, { torso.Position, p.Position }) end
+end
+pairOf("Head")
+pairOf("Left Arm")
+pairOf("Right Arm")
+pairOf("Left Leg")
+pairOf("Right Leg")
+end
+end
+for _, pr in ipairs(segs) do
+if skelUsed >= SE_SKEL_MAX then break end
+local l = seDraw.Skel[skelUsed + 1]
+if l then
+local okA, sa = pcall(function() return camera:WorldToViewportPoint(pr[1]) end)
+local okB, sb = pcall(function() return camera:WorldToViewportPoint(pr[2]) end)
+if okA and okB and sa and sb and sa.Z > 0 and sb.Z > 0 then
+pcall(function()
+l.From = Vector2.new(sa.X, sa.Y)
+l.To = Vector2.new(sb.X, sb.Y)
+l.Color = SE.ColorSkeleton
+l.Thickness = th
+l.Transparency = tr
+l.Visible = true
+end)
+skelUsed = skelUsed + 1
+end
+end
+end
+end
+-- прячем неиспользуемые линии скелета
+for i = skelUsed + 1, SE_SKEL_MAX do
+pcall(function() if seDraw.Skel[i] then seDraw.Skel[i].Visible = false end end)
+end
+end
+end
+-- 0.76: CHAMS — Highlight на своём Character (Adornee=myChar, AlwaysOnTop).
+-- ChamsVisOnly: чамс только если espVisState="vis" на себе (переиспользует
+-- кэш 0.2с — никаких новых лучей в кадр). E-19 чисто (клиентский инстанс).
+local seChams = myChar:FindFirstChild("FUST_SelfChams")
+local chamsActive = false
+if SE.Enabled and SE.Chams then
+if SE.ChamsVisOnly then
+local vSt = espVisState(myChar, root, camera.CFrame.Position, os.clock())
+if vSt == "vis" then chamsActive = true end
+else
+chamsActive = true
+end
+end
+if chamsActive then
+if not seChams and not ChamsCreateBlocked then
+local okH, created = pcall(function()
+local h = Instance.new("Highlight")
+h.Name = "FUST_SelfChams"
+h.Adornee = myChar
+h.Parent = myChar
+return h
+end)
+if okH and created then
+seChams = created
+else
+ChamsCreateBlocked = true
+warn("[FUST] Self-Chams Highlight заблокирован игрой")
+end
+end
+if seChams then
+local tr = math.clamp(SE.Transparency or 0.1, 0, 1)
+pcall(function()
+seChams.FillColor = SE.ColorChams
+seChams.OutlineColor = SE.ColorChams
+seChams.FillTransparency = tr
+seChams.OutlineTransparency = math.clamp(tr * 0.5, 0, 1)
+seChams.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+seChams.Enabled = true
+end)
+end
+else
+if seChams then
+pcall(function() seChams.Enabled = false end)
+end
+end
+-- 0.76: SELF WEAPON CHAMS (Highlight на Tool у LocalPlayer).
+-- WC.SelfEnabled — отдельный тумблер от SE.Enabled (можно без Self ESP).
+local myTool = nil
+pcall(function() myTool = myChar:FindFirstChildOfClass("Tool") end)
+local seWChams = myTool and myTool:FindFirstChild("FUST_WeaponChams_Self")
+if WC.SelfEnabled and myTool then
+if not seWChams and not ChamsCreateBlocked then
+local okH, created = pcall(function()
+local h = Instance.new("Highlight")
+h.Name = "FUST_WeaponChams_Self"
+h.Adornee = myTool
+h.Parent = myTool
+return h
+end)
+if okH and created then
+seWChams = created
+else
+ChamsCreateBlocked = true
+end
+end
+if seWChams then
+pcall(function()
+seWChams.FillColor = WC.ColorSelf
+seWChams.OutlineColor = WC.ColorSelf
+seWChams.FillTransparency = math.clamp(WC.Transparency, 0, 1)
+seWChams.OutlineTransparency = math.clamp(WC.Transparency * 0.5, 0, 1)
+seWChams.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+seWChams.Enabled = true
+end)
+end
+else
+if seWChams then
+pcall(function() seWChams:Destroy() end)
+end
+end
+end
+-- Resource ESP: скан Workspace — 0.71 АУДИТ ПО BUGS.md (L-03): в 0.70 скан
+-- гонялся синхронно из RenderStepped (та же ошибка, что у лута в 0.52 —
+-- «дико лагал»): проход по 3000 объектов в ОДНОМ кадре = спайк FPS.
+-- Теперь как в пофиксенном луте: ФОНОВЫЙ цикл task.spawn, чанки по 400
+-- объектов с task.wait() МЕЖДУ чанками (движок продыхивает, кадр не
+-- встаёт), проход раз в 12 сек, лимит 6000 объектов за проход.
+function resEnabledCat(cat)
+-- 0.80 ТЗ 6: фильтр-дропдаун категорий (мульти) вместо 4 тумблеров:
+-- единый источник — RES.Cats (Stone/Metal/Sulfur/Trees/Cactus/Corpses)
+if type(RES.Cats) ~= "table" then
+return false
+end
+return RES.Cats[cat] == true
+end
+-- 0.80 ТЗ 6: эффективная дальность (NodeRange > 0 переопределяет общую)
+function resEffectiveRange()
+local r = math.clamp(RES.Range or 500, 50, 1500)
+local nr = tonumber(RES.NodeRange) or 0
+if nr > 0 then
+r = math.clamp(nr, 50, 1500)
+end
+return r
+end
+-- 0.80 ТЗ 6: ХП узла из атрибутов (Health/HP/Durability + Max*) —
+-- только чтение (E-19). Возврат: cur, max (max может быть nil).
+function resNodeHealth(inst)
+local cur, mx = nil, nil
+pcall(function()
+cur = tonumber(inst:GetAttribute("Health"))
+or tonumber(inst:GetAttribute("HP"))
+or tonumber(inst:GetAttribute("Durability"))
+mx = tonumber(inst:GetAttribute("MaxHealth"))
+or tonumber(inst:GetAttribute("HealthMax"))
+or tonumber(inst:GetAttribute("MaxHP"))
+or tonumber(inst:GetAttribute("MaxDurability"))
+end)
+if type(cur) ~= "number" then
+return nil, nil
+end
+return cur, mx
+end
+function resScanPass(myRoot)
+local range = resEffectiveRange() -- 0.80 ТЗ 6: + отдельная дальность на узлы
+local now = os.clock()
+-- чистим мёртвые
+for inst in pairs(resTracked) do
+if not inst.Parent or not inst:IsDescendantOf(Workspace) then
+resTracked[inst] = nil
+local d = resDraw[inst]
+if d then
+pcall(function() d.Text:Remove() end)
+resDraw[inst] = nil
+end
+end
+end
+local scanned = 0
+local okScan = pcall(function()
+for _, d in ipairs(Workspace:GetDescendants()) do
+scanned = scanned + 1
+if scanned > 6000 then break end
+-- L-03: чанками по 400 с yield — НЕ в кадре, движок продыхивает
+if scanned % 400 == 0 then
+task.wait()
+end
+if d:IsA("BasePart") and d.Anchored and not d:IsDescendantOf(myRoot.Parent or Workspace) then
+local nameL = string.lower(tostring(d.Name))
+if nameL ~= "" and resTracked[d] == nil and resDraw[d] == nil then
+local cat = nil
+for resName, pats in pairs(RES_PATTERNS) do
+if resEnabledCat(resName) then
+for _, pat in ipairs(pats) do
+if string.find(nameL, pat, 1, true) then
+cat = resName
 break
 end
 end
-state = hbSeen and "hb" or "wall"
-else
-state = "wall"
+if cat then break end
 end
 end
-espVisCache[char] = { state = state, at = now }
-espVisCacheCount = espVisCacheCount + 1
-return state
-end
-renderConnection = nil
-renderConnection = RunService.RenderStepped:Connect(function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-renderConnection:Disconnect()
-return
-end
-local Camera = Workspace.CurrentCamera
-if not Camera then
-return
-end
-if S.FullBright then
-Lighting.Brightness = 2
-Lighting.ClockTime = 14
-Lighting.FogEnd = 100000
-Lighting.GlobalShadows = false
-end
-AR_DriftPass()
-AS_Pass()
-if S.NoFog then
-if Lighting.FogEnd < 100000 then
-Lighting.FogEnd = 100000
-end
-if Lighting.FogStart < 100000 then
-Lighting.FogStart = 100000
-end
-local atm = Lighting:FindFirstChildOfClass("Atmosphere")
-if atm then
-if atm.Density > 0 then
-atm.Density = 0
-end
-if atm.Haze > 0 then
-atm.Haze = 0
+if cat then
+local dd = (d.Position - myRoot.Position).Magnitude
+if dd <= range then
+resTracked[d] = { Cat = cat, At = now }
 end
 end
 end
-FUST_TracersUpdate()
+end
+end
+end)
+return okScan
+end
+resScanLoopRunning = false
+function resScanLoop()
+if resScanLoopRunning then return end
+resScanLoopRunning = true
+task.spawn(function()
+-- 0.80 ТЗ 8: скан живёт и при выключенном Resource ESP, если
+-- радар просит ресурсы (RD.Res) — подписи не рисуются, метки идут в радар
+while getgenv().FUST_SESSION == FUST_SESSION and (RES.Enabled or RD.Res == true) do
 local myChar = LocalPlayer.Character
 local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-if AntiRecoil.Enabled and AntiRecoil.Offset and myChar
-and os.clock() < FUST_FireUntil then
-local myHum = myChar:FindFirstChildOfClass("Humanoid")
-if myHum and myHum.CameraOffset.Magnitude > 0 then
-myHum.CameraOffset = Vector3.new(0, 0, 0)
+if myRoot then
+pcall(resScanPass, myRoot)
+end
+-- пауза 12 сек до следующего прохода (шагами 0.5с — мгновенно
+-- выходим, если тумблер выключили/сессия сменилась)
+local untilT = os.clock() + 12
+while os.clock() < untilT and RES.Enabled and getgenv().FUST_SESSION == FUST_SESSION do
+task.wait(0.5)
 end
 end
-local jnow = os.clock()
-if jnow - AR_LastStateJournal > 60 then
-AR_LastStateJournal = jnow
-pcall(function()
-journal(string.format(
-"СНЯТО: аим=%d (%s|%s) хитбокс=%d есп=%d чамсы=%d АО=%d (откат=%d оффсет=%d дрифт=%d) АТ=%d (крен=%d поз=%d дрожь=%d) фб=%d нг=%d нд=%d трассеры=%d нпс-есп=%d нпс-чамсы=%d нпс-хитбокс=%d автопредикт=%d рюкзак-есп=%d лут-есп=%d автоаим=%d враг=%d",
-Aim.Enabled and 1 or 0,
-tostring(Aim.Part),
-tostring(Aim.Priority),
-S.Hitbox.Enabled and 1 or 0,
-S.ESP.Enabled and 1 or 0,
-S.ESP.Chams and 1 or 0,
-AntiRecoil.Enabled and 1 or 0,
-AntiRecoil.Rollback and 1 or 0,
-AntiRecoil.Offset and 1 or 0,
-AntiRecoil.Drift and 1 or 0,
-AntiShake.Enabled and 1 or 0,
-AntiShake.Roll and 1 or 0,
-AntiShake.Position and 1 or 0,
-AntiShake.Oscillation and 1 or 0,
-S.FullBright and 1 or 0,
-S.NoGrass and 1 or 0,
-S.NoDecoration and 1 or 0,
-S.Bullets.Enabled and 1 or 0,
-S.NPC.ESP and 1 or 0,
-S.NPC.Chams and 1 or 0,
-S.NPC.HitboxEnabled and 1 or 0,
-Aim.AutoPredict and 1 or 0,
-S.Loot.Enabled and 1 or 0,
-S.LootC.Enabled and 1 or 0,
-AutoAim.Enabled and 1 or 0,
-AA_EnemyNear and 1 or 0
-))
+resScanLoopRunning = false
 end)
 end
-local hitboxAppliedCount = 0 
-for _, player in ipairs(Players:GetPlayers()) do
-if player ~= LocalPlayer then
-local char = player.Character
-local root = char and char:FindFirstChild("HumanoidRootPart")
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-local isWhitelisted = Whitelist[player.Name] == true
-local isTeammate = S.ESP.TeamCheck and player.Team ~= nil
-and player.Team == LocalPlayer.Team
-if root then
-local orig = hitboxOriginals[player]
-if not orig or orig.Root ~= root then
-orig = {
-Root = root,
-Size = root.Size,
-Transparency = root.Transparency,
-CanCollide = root.CanCollide,
-CanQuery = root.CanQuery,
-}
-hitboxOriginals[player] = orig
+function resClear()
+for inst, d in pairs(resDraw) do
+pcall(function() d.Text:Remove() end)
 end
-local expanded = false
-if S.Hitbox.Enabled and myRoot and not isWhitelisted and not isTeammate then
-expanded = true
-hitboxAppliedCount = hitboxAppliedCount + 1
--- STEALTH 0.38: ограничиваем размер хитбокса сверху 8 юнитами, даже если
--- в меню стоит 20. Размер > 8 = явный бан-флаг (дистанция hit detection
--- аномально больше габарита модели).
-local safe
+resDraw = {}
+resTracked = {}
+end
+function resUpdate()
+if not RES.Enabled then
+-- 0.80 ТЗ 8: радар просит ресурсы (RD.Res) — подписи прячем,
+-- но resTracked НЕ чистим (метки радара живут с фонового скана)
+if RD.Res ~= true then
+local had = next(resDraw) ~= nil
+if had then resClear() end
+return
+end
+for inst, d in pairs(resDraw) do
+if d and d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+end
+return
+end
+local camera = Workspace.CurrentCamera
+local myRoot = nil
+do
+local myChar = LocalPlayer.Character
+myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+end
+if not camera or not myRoot then resClear() return end
+local resEffRange = resEffectiveRange() -- 0.80 ТЗ 6
+local resNow = os.clock() -- 0.80 ТЗ 6: троттлинг перечитки ХП узлов
+-- 0.71 L-03: скан больше НЕ здесь (было в RenderStepped — спайки FPS);
+-- гоняет фоновый resScanLoop (запускается тумблером), здесь только отрисовка
+-- чистим те, что выключились по категории/дистанции
+for inst, info in pairs(resTracked) do
+if not resEnabledCat(info.Cat) then
+resTracked[inst] = nil
+local d = resDraw[inst]
+if d then
+pcall(function() d.Text.Visible = false end)
+end
+end
+end
+local n = 0
+for inst, info in pairs(resTracked) do
+if n < 60 then -- лимит одновременно видимых подписей
+local okS, sp = pcall(function()
+return camera:WorldToViewportPoint(inst.Position)
+end)
+local d = resDraw[inst]
+if okS and sp and sp.Z > 0 then
+local dd = (inst.Position - myRoot.Position).Magnitude
+local onScr = sp.X >= 0 and sp.X <= camera.ViewportSize.X
+and sp.Y >= 0 and sp.Y <= camera.ViewportSize.Y
+if onScr and dd <= resEffRange then
+n = n + 1
+-- 0.80 ТЗ 6: ХП узлов — перечитка не чаще раза в 2с на объект
+if RES.NodeHealth and (not info.HPAt or resNow - info.HPAt > 2) then
+info.HPAt = resNow
+local hCur, hMax = resNodeHealth(inst)
+info.HP = hCur
+info.HPMax = hMax
+end
+if not d then
+local t = SafeDrawing("Text")
+if t then
+pcall(function()
+t.Center = true
+t.Outline = true
+t.Font = Drawing.Fonts.Plex
+t.Size = math.clamp(RES.TextSize or 11, 8, 18)
+t.Visible = false
+end)
+d = { Text = t }
+resDraw[inst] = d
+else
+d = nil
+resDraw[inst] = false
+end
+end
+if d and d.Text then
+pcall(function()
+-- 0.80 ТЗ 6: подпись «[Камень] 85/100 34m» — русская категория,
+-- ХП узла (если включён и игра отдаёт атрибуты), дистанция
+local label = "[" .. (RES_CAT_RU[info.Cat] or info.Cat) .. "]"
+if RES.NodeHealth and type(info.HP) == "number" then
+if type(info.HPMax) == "number" and info.HPMax > 0 then
+label = label .. " " .. tostring(math.floor(info.HP + 0.5)) .. "/" .. tostring(math.floor(info.HPMax + 0.5))
+else
+label = label .. " " .. tostring(math.floor(info.HP + 0.5)) .. "HP"
+end
+end
+label = label .. " " .. tostring(math.floor(dd + 0.5)) .. "m"
+d.Text.Text = label
+d.Text.Position = Vector2.new(sp.X, sp.Y)
+d.Text.Color = RES_COLORS[info.Cat] or RES_COLORS.Stone -- 0.80 ТЗ 6: цвет по категории
+d.Text.Size = math.clamp(RES.TextSize or 11, 8, 18)
+d.Text.Visible = true
+end)
+end
+elseif d and d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+elseif d and d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+end
+end
+end
+-- ===== 0.73 WORLD ESP (ТЗ 5) ============================================
+-- Подписи на предметах мира: выпавшие/ткань/трупы/контейнеры/узлы/ящики/
+-- бочки/спальники. Состояние WESP определено выше (у S.LootC), движок —
+-- здесь. Delta-правила: скан ТОЛЬКО фоновый чанками по 300 с task.wait()
+-- МЕЖДУ чанками (E-03/L-03), в RenderStepped — только отрисовка готовых
+-- подписей (E-15), Drawing — только через SafeDrawing, в кадре ничего
+-- не создаётся кроме ПЕРВОГО появления подписи (0.65), в свойства игры
+-- не пишем вовсе (E-19). Анти-дубль: объекты trackedBackpacks (старые
+-- «Мешки»/«Лут бочки-ящики») и resTracked (Resource ESP) пропускаются.
+WESP_CLASSIFY_ORDER = { -- специфичные категории раньше общих
+"Sleeping", "BodyBag", "Hemp", "Barrel", "Crate", "Container", "Dropped", "Node",
+}
+local wespTracked = {}
+local wespDraw = {}
+local wespSorted = {}
+local wespSortAt = 0
+local wespScanRunning = false
+local wespLogDone = false -- 0.73: разовая сводка находок в журнал (как у X-Ray)
+local wespShown = {}
+function wespPosOf(inst)
+local okP, pos = pcall(function()
+if inst:IsA("BasePart") then
+return inst.Position
+end
+if inst:IsA("Tool") then
+local h = inst:FindFirstChild("Handle")
+if h then return h.Position end
+return nil
+end
+if inst:IsA("Model") then
+return inst:GetPivot().Position
+end
+return nil
+end)
+if okP and pos then return pos end
+return nil
+end
+function wespClassify(inst, isTool)
+if isTool then return "Dropped" end
+local nameL = bpNameLower(inst)
+if nameL ~= "" then
+for ci = 1, #WESP_CLASSIFY_ORDER do
+local cat = WESP_CLASSIFY_ORDER[ci]
+local pats = WESP_PATTERNS[cat]
+for pi = 1, #pats do
+if string.find(nameL, pats[pi], 1, true) then
+return cat
+end
+end
+end
+end
+-- промпт: «подобрать/pick up» = выпавший предмет, «спать/sleep» = спальник
+local okP, prompt = pcall(function()
+return inst:FindFirstChildOfClass("ProximityPrompt")
+end)
+if okP and prompt then
+local okT, txt = pcall(function()
+return string.lower(tostring(prompt.ObjectText)) .. " " .. tostring(prompt.ActionText)
+end)
+if okT and type(txt) == "string" then
+if string.find(txt, "подобр", 1, true) or string.find(txt, "pick up", 1, true)
+or string.find(txt, "pickup", 1, true) or string.find(txt, "поднять", 1, true)
+or string.find(txt, "взять", 1, true) or string.find(txt, "take", 1, true) then
+return "Dropped"
+end
+if string.find(txt, "спать", 1, true) or string.find(txt, "sleep", 1, true) then
+return "Sleeping"
+end
+end
+end
+return nil
+end
+function wespTryTrack(inst, myRoot)
+if not inst or not myRoot then return end
+if wespTracked[inst] then return end
+local okA, alive = pcall(function()
+return inst.Parent ~= nil and inst:IsDescendantOf(Workspace)
+end)
+if not okA or not alive then return end
+if trackedBackpacks[inst] then return end -- анти-дубль: ведёт старый лут-ESP
+local isTool = false
+local okT, toolRaw = pcall(function()
+return inst:IsA("Tool")
+end)
+if okT and toolRaw then
+-- Tool в Workspace вне чужих рук = выпавший на землю предмет
+local inChar = false
+local okPs, playersList = pcall(function()
+return Players:GetPlayers()
+end)
+if okPs and type(playersList) == "table" then
+for pi = 1, #playersList do
+local c = playersList[pi].Character
+if c then
+local okD2, inC = pcall(function()
+return inst:IsDescendantOf(c)
+end)
+if okD2 and inC then
+inChar = true
+break
+end
+end
+end
+end
+if inChar then
+return -- Tool в руках игрока — не трогаем
+end
+isTool = true -- выпал на землю
+else
+local okE, eligible = pcall(bpIsEligibleInstance, inst)
+if not okE or not eligible then return end
+end
+if RES.Enabled and resTracked[inst] then return end -- анти-дубль: Resource ESP
+local cat = wespClassify(inst, isTool)
+if not cat then return end
+local pos = wespPosOf(inst)
+if not pos then return end
+local range = math.clamp(WESP.Range or 400, 50, 2000)
+local dd = (pos - myRoot.Position).Magnitude
+if dd > range then return end
+local label = ""
+local okN, nm = pcall(function()
+return tostring(inst.Name)
+end)
+if okN and type(nm) == "string" and #nm > 0 then
+label = (#nm > 16) and (string.sub(nm, 1, 16) .. "…") or nm
+end
+wespTracked[inst] = { Cat = cat, Label = label }
+end
+function wespScanPass(myRoot)
+local range = math.clamp(WESP.Range or 400, 50, 2000)
+-- чистим мёртвых и улетевших за пределы (drawing снимается тоже)
+for inst in pairs(wespTracked) do
+local dead = true
+local okA, hasParent = pcall(function()
+return inst.Parent ~= nil and inst:IsDescendantOf(Workspace)
+end)
+if okA and hasParent then
+local pos = wespPosOf(inst)
+if pos and (pos - myRoot.Position).Magnitude <= range * 2 + 300 then
+dead = false
+end
+end
+if dead then
+local d = wespDraw[inst]
+if d and d.Text then
+pcall(function() d.Text:Remove() end)
+end
+if d and d.Box and d.Box ~= false then -- 0.80 ТЗ 5
+pcall(function() d.Box:Remove() end)
+end
+wespDraw[inst] = nil
+wespTracked[inst] = nil
+end
+end
+local scanned = 0
+local okScan = pcall(function()
+for _, obj in ipairs(Workspace:GetDescendants()) do
+scanned = scanned + 1
+if scanned > 8000 then break end
+-- L-03: чанки по 300, yield МЕЖДУ чанками — НЕ в кадре
+if scanned % 300 == 0 then
+task.wait()
+end
+wespTryTrack(obj, myRoot)
+end
+end)
+return okScan
+end
+function wespScanLoop()
+if wespScanRunning then return end
+wespScanRunning = true
+task.spawn(function()
+while getgenv().FUST_SESSION == FUST_SESSION and WESP.Enabled do
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+if myRoot then
+pcall(wespScanPass, myRoot)
+-- разовая сводка: сколько чего нашлось + примеры имён — если категория
+-- пустая, а на карте она есть — скинь имя с карты, добавлю ключ
+if not wespLogDone then
+wespLogDone = true
+local counts = {}
+local sample = {}
+for inst, e in pairs(wespTracked) do
+counts[e.Cat] = (counts[e.Cat] or 0) + 1
+if #sample < 12 then
+sample[#sample + 1] = tostring(inst.Name)
+end
+end
+local parts = {}
+for ci = 1, #WESP_CAT_KEYS do
+local key = WESP_CAT_KEYS[ci]
+if counts[key] then
+parts[#parts + 1] = WESP_CAT_NAMES[key] .. "=" .. tostring(counts[key])
+end
+end
+journal("WORLD ESP: найдено — " .. ((#parts > 0) and table.concat(parts, ", ") or "пока ничего") .. "; примеры имён: " .. ((#sample > 0) and table.concat(sample, ", ") or "-"))
+end
+end
+-- пауза 8 сек до следующего прохода (шагами 0.5с — мгновенно выходим,
+-- если тумблер выключили/сессия сменилась); как resScanLoop
+local untilT = os.clock() + 8
+while os.clock() < untilT and WESP.Enabled and getgenv().FUST_SESSION == FUST_SESSION do
+task.wait(0.5)
+end
+end
+wespScanRunning = false
+end)
+end
+function wespClear()
+for _, d in pairs(wespDraw) do
+if d and d.Text then
+pcall(function() d.Text:Remove() end)
+end
+if d and d.Box and d.Box ~= false then -- 0.80 ТЗ 5
+pcall(function() d.Box:Remove() end)
+end
+end
+wespDraw = {}
+wespSorted = {}
+wespTracked = {}
+wespLogDone = false -- при повторном включении сводка соберётся заново
+end
+-- 0.80 ТЗ 5: экранная рамка вокруг объекта мира (AABB по осям мира).
+-- Габариты — BasePart.Size / Model:GetExtentsSize (ТОЛЬКО ЧТЕНИЕ, E-19).
+-- Возврат: x, y, w, h (или nil, если объект за камерой).
+function wespScreenBox(camera, inst, pos)
+local size = nil
+pcall(function()
+if inst:IsA("BasePart") then
+size = inst.Size
+elseif inst:IsA("Model") then
+size = inst:GetExtentsSize()
+end
+end)
+if not size then
+size = Vector3.new(3, 3, 3)
+end
+local half = size * 0.5
+local okA, sa = pcall(function()
+return camera:WorldToViewportPoint(pos - half)
+end)
+local okB, sb = pcall(function()
+return camera:WorldToViewportPoint(pos + half)
+end)
+if not (okA and okB and sa and sb and sa.Z > 0 and sb.Z > 0) then
+return nil
+end
+local x1 = math.min(sa.X, sb.X)
+local y1 = math.min(sa.Y, sb.Y)
+local x2 = math.max(sa.X, sb.X)
+local y2 = math.max(sa.Y, sb.Y)
+return x1, y1, x2 - x1, y2 - y1
+end
+function wespUpdate()
+if not WESP.Enabled then
+if next(wespDraw) ~= nil then
+pcall(wespClear)
+end
+return
+end
+local camera = Workspace.CurrentCamera
+local myRoot = nil
+do
+local myChar = LocalPlayer.Character
+myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+end
+if not camera or not myRoot then
+-- персонажа/камеры нет (смерть, загрузка) — погасить подписи,
+-- отслеживание НЕ чистим (скан доберёт после респауна)
+for _, d in pairs(wespDraw) do
+if d and d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+if d and d.Box and d.Box ~= false then -- 0.80 ТЗ 5
+pcall(function() d.Box.Visible = false end)
+end
+if d then
+d.LX = nil
+d.LY = nil
+end
+end
+return
+end
+local now = os.clock()
+local range = math.clamp(WESP.Range or 400, 50, 2000)
+-- пересборка+сортировка кандидатов 4 Гц (мир почти статичен; в кадре —
+-- только проекция и лерп уже готового списка)
+if now - wespSortAt > 0.25 then
+wespSortAt = now
+wespSorted = {}
+for inst, e in pairs(wespTracked) do
+if WESP.Cats[e.Cat] and inst.Parent then
+local pos = wespPosOf(inst)
+if pos then
+local dd = (pos - myRoot.Position).Magnitude
+if dd <= range * 1.06 + 10 then
+wespSorted[#wespSorted + 1] = { inst = inst, e = e, d = dd, pos = pos }
+end
+end
+end
+end
+if #wespSorted > 1 then
+table.sort(wespSorted, function(a, b)
+return a.d < b.d
+end)
+end
+end
+table.clear(wespShown)
+local limit = math.clamp(math.floor(WESP.MaxLabels or 50), 10, 200)
+local view = camera.ViewportSize
+local smoothK = math.clamp(WESP.Smooth or 0.35, 0.05, 1)
+local textSize = math.clamp(WESP.TextSize or 12, 8, 18)
+for i = 1, #wespSorted do
+local item = wespSorted[i]
+local d = wespDraw[item.inst]
+if i <= limit then
+local okS, sp = pcall(function()
+return camera:WorldToViewportPoint(item.pos)
+end)
+if okS and sp and sp.Z > 0
+and sp.X >= -40 and sp.X <= view.X + 40
+and sp.Y >= -40 and sp.Y <= view.Y + 40 then
+if not d then
+local t = SafeDrawing("Text")
+if t then
+pcall(function()
+t.Center = true
+t.Outline = true
+t.Font = Drawing.Fonts.Plex
+t.Size = textSize
+t.Visible = false
+end)
+d = { Text = t }
+-- 0.80 ТЗ 5: рамка объекта (Square) — тот же жизненный цикл, что текст
+local bx = SafeDrawing("Square")
+if bx then
+pcall(function()
+bx.Thickness = 1
+bx.Transparency = 0.4
+bx.Visible = false
+end)
+d.Box = bx
+end
+wespDraw[item.inst] = d
+else
+d = nil
+wespDraw[item.inst] = false
+end
+end
+if d and d.Text then
+-- ТЗ: smoother label movement — экспоненциальный лерп за кадр;
+-- большой прыжок (>150px) — мгновенный снап, чтобы подпись
+-- не «летела» через экран при резком повороте камеры
+local targetX = sp.X
+local targetY = sp.Y - 6
+local nx = targetX
+local ny = targetY
+if smoothK < 1 and d.LX and d.LY then
+local ddx = math.abs(targetX - d.LX)
+local ddy = math.abs(targetY - d.LY)
+if ddx < 150 and ddy < 150 then
+nx = d.LX + (targetX - d.LX) * smoothK
+ny = d.LY + (targetY - d.LY) * smoothK
+end
+end
+d.LX = nx
+d.LY = ny
+wespShown[item.inst] = true
+local e = item.e
+local text = WESP_CAT_NAMES[e.Cat] or "Мир"
+if WESP.Name and e.Label and #e.Label > 0 then
+text = text .. " · " .. e.Label
+end
+if WESP.Distance then
+text = text .. " · " .. math.floor(item.d + 0.5) .. "m"
+end
+pcall(function()
+d.Text.Text = text
+d.Text.Position = Vector2.new(nx, ny)
+d.Text.Color = WESP_COLORS[e.Cat] or Color3.fromRGB(255, 255, 255)
+d.Text.Size = textSize
+d.Text.Visible = true
+end)
+-- 0.80 ТЗ 5: бокс (рамка) вокруг объекта — цвет категории
+if d.Box and d.Box ~= false then
+pcall(function()
+if WESP.Box then
+local bx, by, bw, bh = wespScreenBox(camera, item.inst, item.pos)
+if bx and bw >= 4 and bh >= 4 then
+d.Box.Position = Vector2.new(bx, by)
+d.Box.Size = Vector2.new(bw, bh)
+d.Box.Color = WESP_COLORS[e.Cat] or Color3.fromRGB(255, 255, 255)
+d.Box.Thickness = 1
+d.Box.Transparency = 0.4
+d.Box.Visible = true
+else
+d.Box.Visible = false
+end
+else
+d.Box.Visible = false
+end
+end)
+elseif d.Box ~= nil and d.Box ~= false then
+pcall(function() d.Box.Visible = false end)
+end
+end
+else
+if d and d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+if d and d.Box and d.Box ~= false then -- 0.80 ТЗ 5
+pcall(function() d.Box.Visible = false end)
+end
+if d then
+d.LX = nil
+d.LY = nil
+end
+end
+else
+-- дальше лимита подписей — скрыть, если вдруг рисовался
+if d and d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+if d and d.Box and d.Box ~= false then -- 0.80 ТЗ 5
+pcall(function() d.Box.Visible = false end)
+end
+if d then
+d.LX = nil
+d.LY = nil
+end
+end
+end
+-- объект выпал из списка между сортировками (умер/ушёл из радиуса/
+-- категория выключена) — его подпись обязана погаснуть
+for inst, d in pairs(wespDraw) do
+if d and not wespShown[inst] then
+if d.Text then
+pcall(function() d.Text.Visible = false end)
+end
+if d.Box and d.Box ~= false then -- 0.80 ТЗ 5
+pcall(function() d.Box.Visible = false end)
+end
+d.LX = nil
+d.LY = nil
+end
+end
+end
+pcall(function()
+Library:Connect(Workspace.DescendantAdded, function(inst)
+if not WESP.Enabled then return end
+task.defer(function()
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+if myRoot then
+pcall(wespTryTrack, inst, myRoot)
+end
+end)
+end)
+end)
+-- ЕДИНЫЙ ЦИКЛ 0.70 EXTRA: RenderStepped без task.wait, гвард сессии,
+-- лайт-троттл на LAY (4 Гц). 0.71: скан ресурсов ВЫНЕСЕН в фоновый
+-- resScanLoop (L-03) — в кадре только лёгкая отрисовка.
+extraConn = Library:Connect(RunService.RenderStepped, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+end
+return
+end
+pcall(trUpdate)
+pcall(layUpdate)
+pcall(seUpdate)
+pcall(resUpdate)
+pcall(wespUpdate) -- 0.73: World ESP (ТЗ 5) — только отрисовка, скан в фоне
+end)
+getgenv().FUST_ExtraCleanup = function()
+TR.Enabled = false
+LAY.Enabled = false
+SE.Enabled = false
+RES.Enabled = false
+WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
+WC.SelfEnabled = false -- 0.76: weapon chams self off
+WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+extraConn = nil
+end
+for i = 1, TR_POOL do
+local l = trPool[i]
+if l and l ~= false then
+pcall(function() l:Remove() end)
+end
+trPool[i] = nil
+end
+pcall(resClear)
+pcall(wespClear) -- 0.73: снять все подписи World ESP
+-- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
+pcall(function()
+for _, obj in pairs(seDraw) do
+if type(obj) == "table" then
+-- пул линий скелета
+for _, l in ipairs(obj) do
+pcall(function() l:Remove() end)
+end
+else
+pcall(function() obj:Remove() end)
+end
+end
+end)
+seDraw = {}
+layClear()
+if layGui then
+pcall(function() layGui:Destroy() end)
+layGui = nil
+end
+-- 0.76: чистим Self-Chams Highlight на своём персонаже
+pcall(function()
+local mc = LocalPlayer.Character
+if mc then
+local sc = mc:FindFirstChild("FUST_SelfChams

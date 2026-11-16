@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.67 DELTA+XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.80 DELTA+XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,454 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.80 — ГРАНД-ФИНАЛ: ДОБОР ВСЕХ ХВОСТОВ ТЗ (заказ: «то что есть
+    частично доработай, улучши наши функции если они хуже, если они лучше
+    не переделывай, то чего нет сделай»):
+    • ТЗ 4 PLAYER ESP (15 хвостов закрыты): УГЛОВЫЕ боксы (стиль
+      «Полный»/«Углы» — как Corner в VOMAGLA, 8 скобок 30% длины),
+      ЗАЛИВКА бокса (Square.Filled + прозрачность), СКЕЛЕТ на игроках
+      (пул 16 линий по Motor6D R15 / упрощённо R6, кэш сегментов 4 Гц,
+      не более 10 ближайших игроков — кадр не встаёт), БРОНЯ-бар (чтение
+      атрибутов Armor/BodyArmor/… — только чтение, E-19 чисто), DisplayName
+      (дропдаун «Логин»/«Отображаемое имя»), ПАТРОНЫ в подписи предмета
+      (fustReadAmmoDeep на туле игрока: «AK · 25/30»), PLAYER FLAGS
+      (идёт/прыг/плыв — как VOMAGLA, состояние Humanoid), TARGET
+      HIGHLIGHT (красная рамка вокруг цели аимбота), СКРЫТИЕ за стеной
+      (VisCheck теперь умеет прятать, а не только красить), фильтр DOWNED
+      (атрибуты Downed/Knocked/… — если игра их отдаёт), СЛАЙДЕР размера
+      текста (8–20, автоскейл по дистанции поверх), ЧАСТОТА обновления
+      (каждый кадр/30/20/10 Гц), толщина+прозрачность элементов,
+      ПИКСЕЛЬНЫЙ/КОДОВЫЙ шрифт (Pico/Monospace), отдельные цвета
+      ник/дистанция/ХП (3 колорпикера).
+    • ТЗ 3 AIMBOT (5 хвостов): УДЕРЖАНИЕ цели вне FOV (KeepTarget —
+      цель не отпускается, пока жива/в дистанции/не за стеной), СЕЙФ-ЗОНА
+      фильтр аима (детектор 0.72 — теперь и в аим-цикле, как в VOMAGLA),
+      BULLET DROP (компенсация гравитации: 0.5·g·t², скорость снаряда —
+      слайдер), BOW-ПРЕДИКТ (отдельное упреждение+баллистика для
+      лука/арбалета — слайдер скорости стрелы), МОБИЛЬНАЯ КНОПКА АИМА
+      (плавающая кнопка AIM под палец, перетаскивается, позиция в файл),
+      + Root-партия («АИМ ПАРТ: ROOT (ЦЕНТР)» — HumanoidRootPart) и
+      «Игнорировать downed» для аима.
+    • ТЗ 6 RESOURCE ESP (6 хвостов): КАКТУС и ТРУПЫ животных (новые
+      категории), ХП УЗЛОВ (чтение Health/HP/Durability атрибутов —
+      только чтение), ОТДЕЛЬНАЯ дальность на узлы (0 = как общая),
+      ИНДИВИДУАЛЬНЫЕ цвета 6 категорий (колорпикеры), ФИЛЬТР-ДРОПДАУН
+      категорий (мульти-дропдаун вместо 4 тумблеров — по ТЗ «Resource
+      filter dropdown»).
+    • ТЗ 7 NPC ESP: VisibleOnly (wallcheck через espVisState), ЛИМИТ
+      подписей (5–50, ближайшие в приоритете), РАЗМЕР текста (8–20).
+    • ТЗ 8 RADAR: РЕСУРСЫ на радаре (узлы руд/деревья — отдельный
+      тумблер, скан работает даже при выключенном Resource ESP) + ЦВЕТА
+      маркеров ресурсов ПО КАТЕГОРИЯМ (камень/металл/сера/деревья +
+      общий).
+    • ТЗ 11 TRACERS: ENDPOINT (линия до ног/центра/головы — было всегда
+      в root), ORIGIN «ПЕРСОНАЖ» (линия от твоего персонажа на экране —
+      5-й вариант ТЗ), VISIBLE ONLY (за стеной линии прячутся).
+    • ТЗ 5 WORLD ESP: БОКСЫ на объектах мира (рамка вокруг объекта,
+      цвет категории — подписи и так были).
+    • ТЗ 18 КОНФИГ — дыра закрыта НЕ только для TR/RES: теперь
+      сохраняются ВСЕ разделы, которые раньше терялись при перезаходе:
+      Трассеры игроков (TR), Resource ESP (RES+6 цветов), Радар (RD +
+      10 цветов), Стрелки за экраном (OSA), + все новые поля 0.80 (ESP,
+      Aim, NPC, WESP.Box). Старые конфиги читаются (нет полей — дефолты).
+    • ТЗ 17 САЙДБАР: проверено по коду — меню УЖЕ построено как левый
+      вертикальный сайдбар со списком категорий-страниц (Items["Sidebar"]
+      200px слева, страницы в вертикальном списке, контент справа).
+      Аудит 0.79 ошибочно считал его «вкладками сверху» — переделка не
+      нужна, работающий UI не тронут (правило «лучше — не переделывай»).
+    • НЕ тронуто (наше лучше/равно): движок трассеров пуль 0.77, Hits
+      0.78, HUD 0.79, Self ESP 0.76, InvHUD 0.74, LAY 0.75, World ESP
+      подписи 0.73, меню-сайдбар, все движки из 0.70–0.71.
+
+    НОВОЕ В 0.79 — HUD FULL / ТЗ 16 (заказ: «ну и 16. HUD — Weapon info,
+    Reported ammo + capacity, Ammo type, Low ammo warning + threshold,
+    Text size, Crosshair, Crosshair size / gap / color»):
+    • ТИП ПАТРОНОВ В HUD — единственный пункт ТЗ 16, которого не было.
+      К строке «Оружие: … | патроны N/M» добавляется тип боеприпасов:
+      «Оружие: AK | 5.56мм (?) | патроны 25/30». Тип читается из данных
+      оружия (только чтение, E-19 не нарушает): атрибуты AmmoType/
+      AmmoName/Caliber/CaliberType/BulletType, StringValue-дети с теми
+      же именами, контейнеры State/Data/Stats/Weapon/Gun/Info. Если игра
+      тип не отдаёт — подбирается по названию оружия (пистолет/SMG →
+      9×19мм, дробовик → 12 калибр, автомат → 5.56мм, снайперка/болт →
+      7.62мм, лук → стрелы, арбалет → болты, револьвер → .44, дигл → .50)
+      с пометкой (?) — это ДОГАДКА по названию, не данные игры.
+      Тумблер «Тип патронов в HUD» (страница ESP -> «HUD на экране»),
+      по умолчанию ВКЛ.
+    • КОНФИГ-ЗАКРЫТИЕ HUD (скрытая проблема, как с Hits до 0.78): в
+      конфиг НЕ писались цвет фона/текста/обводки HUD (колорпикеры
+      существуют с 0.39!), тумблер «Показывать админ/VIP чек» и
+      «Закрепить HUD на месте». Теперь cfg.HUD + НОВЫЙ cfg.HUDColors
+      (3 цвета) — цвета, админ-чек и закрепление переживают перезаход.
+      Позиция HUD остаётся в отдельном FUST_hud_pos.json (как было).
+      Старые конфиги 0.78 читаются (нет полей — остаются дефолты).
+    • КОНФИГ-ЗАКРЫТИЕ ПРИЦЕЛА: цвет прицела (CHColor) НЕ сохранялся —
+      при перезаходе сбрасывался на белый. Теперь cfg.CrosshairV хранит
+      и Color. Остальные настройки прицела (длина/зазор/толщина/точка/
+      пульс/вращение/радуга/следование) сохранялись и раньше — не тронуты.
+    • ПРОВЕРКА ОСТАЛЬНЫХ ПУНКТОВ ТЗ 16 (всё уже было, НЕ тронуто):
+      оружие+патроны N/M (0.67), порог «мало патронов» с покраснением
+      строки (0.67), размер текста HUD 8–16 (слайдер), прицел CS2 с
+      длиной/зазором/цветом/толщиной/точкой/пульсом/вращением/радугой/
+      следованием (0.39+0.67) — всё работает как раньше.
+
+    НОВОЕ В 0.78 — HITS FULL / ТЗ 15 (заказ: «в вомгале куча звуков и их
+    настроек, реализуй все звуки ну и вот список что надо проверить.
+    15. Hits»):
+    • 20 НОВЫХ ЗВУКОВ (из VOMAGLA — CustomSounds + HSList + ТЗ):
+      Minecraft XP (rbxassetid://7764493118 — XP-орб; если молчит —
+      вставь свой ID через «Свой звук»), Bonk (5682262154 — из ТЗ),
+      Osu (7172607676), Pop (9125402735), MLG (109817519733426),
+      Ouch (136844926219636), Fire (130412184952886), Rust (5043539486),
+      Quack (6435400690), Katana (7122613461), Neverlose (18391691942),
+      Undertale (1471213022), Jet Set Radio (97113622160405),
+      TF2 Critical (8255306220), TF2 Frying Pan (18922477538),
+      TF2 Alternative (2868331684), byebye (70888261086432),
+      Aray ko (122864243311961), «Bell (старый)» (131573697),
+      «Metal (старый)» (8917041751). Итого в списке 39 звуков + None
+      + свой ID. Пункты ТЗ «Minecraft XP / Minecraft hit / bell / bonk»
+      закрыты (Minecraft Hit и Bell уже были с 0.64).
+    • LOCAL KILL FLASH (ТЗ 15): тумблер «Вспышка экрана при убийстве» +
+      колорпикер цвета + 2 слайдера (длительность 0.1–1.5с, яркость 0–1).
+      Вспышка — ScreenGui+Frame на весь экран, tween затухания за
+      длительность. Frame создаётся ОДИН раз (правило 0.65 — НЕ в кадре),
+      при убийстве только tween. E-19 чисто (клиентский GUI).
+    • DOUBLE KILL ЗВУК (из VOMAGLA KillSound): тумблер «Звук двойного
+      убийства» — 2+ убийства за 10 сек → играет DOUBLE
+      (rbxassetid://116907610084760, тот же что в VOMAGLA), не чаще
+      раза в сек. Поверх звука убийства.
+    • ДОБОР НАСТРОЕК (поля существовали с 0.64, UI не было):
+      - «Хитмаркер: цвет убийства» (KillColor колорпикер, по умолчанию
+        красный — раньше был зашит в таблицу).
+      - «Хитмаркер: толщина» (1–5, поле HMThickness было зашито =2).
+      - «Хитмаркер: время жизни» (0.5–6с, поле HMDuration было =1.2).
+      - «Хитлог: время жизни» (1–15с, поле LogDuration было =5).
+    • SOUND TEST расширение: 2 кнопки — «Тест: попадание» (звук
+      попадания + белый хитмаркер в центре экрана) и «Тест: убийство»
+      (звук убийства + красный хитмаркер + ВСПЫШКА). Пункт ТЗ «Sound
+      test» — теперь можно проверить всё, включая kill flash.
+    • КОНФИГ: ВСЕ настройки Hits теперь СОХРАНЯЮТСЯ и ЗАГРУЖАЮТСЯ
+      (секции cfg.Hits + cfg.HitsColors). ИСПРАВЛЕНА СКРЫТАЯ ПРОБЛЕМА:
+      с 0.64 флаги Hits* ВООБЩЕ не писались в конфиг (тот же паттерн,
+      что InvHUD до 0.74 / LAY до 0.75 / SE до 0.76 / Bullets до 0.77).
+      Старые конфиги читаются (новые поля = по умолчанию).
+    • Что НЕ тронуто: движок попаданий (ремоуты Gun.Remotes.Hit /
+      DealDamage + детект через цель аимбота окно 1.25с / Died окно 6с)
+      — работает как в 0.77.
+    • DELTA-ПРАВИЛА: звуки — Instance.new("Sound") в SoundService +
+      Debris (как с 0.64, не в кадре); kill flash — ScreenGui+Frame
+      создаются один раз (0.65); хитмаркер — существующий SafeDrawing
+      пул. E-19 чисто — всё клиентское, в игру ничего не летит.
+
+    НОВОЕ В 0.77 — BULLET TRACERS FULL / ТЗ 13 (заказ: «тут чего нет то
+    тоже добавь. 13. Bullet Tracers»):
+    • 8 НОВЫХ СТИЛЕЙ (раньше было 6 текстур VOMAGLA + «Луч», теперь 15):
+      - RAIL — толстая линия с залитыми концами (gradient width).
+      - TWIN — две параллельных линии (зеркально offset по нормали).
+      - HELIX — спираль вокруг оси выстрела (CurveSize+WaveFreq).
+      - WAVE — 2D-синусоида (CurveSize+WaveFreq).
+      - LIGHTNING — зигзаг со случайными смещениями (regen 30 Гц).
+      - DASHED — пунктир (DashFill 0-1 — отношение черты к паузе).
+      - COMET — линия + яркий «голова» движется вдоль пути.
+      - RIBBON — лента (две линии + заливка ColorSequence).
+      Стили рисуются через пул Beam-сегментов: PathSegments 4-20
+      (для multi-segment стилей). Каждый сегмент — отдельный Beam,
+      pool переиспользуется (правило 0.65 — НЕ Instance.new в кадре).
+    • ГРАДИЕНТ: тумблер «Градиент цвета» + 2 колорпикера «Цвет: старт» /
+      «Цвет: конец» — Beam.ColorSequence(ColorSequence.new(StartColor,
+      EndColor)). Раньше один solid-цвет.
+    • START/END WIDTH: тумблер «Сужение (taper)» + 2 слайдера «Толщина:
+      старт» (0.1-5) и «Толщина: конец» (0.1-5) — Beam.Width0/Width1.
+    • LIFETIME до 9 СЕК: слайдер 0.1-9 (раньше 0.1-3).
+    • TRANSPARENCY + GLOW: тумблер «Свечение (glow)» — Beam.LightEmission
+      =1 (аддитивный цвет = эффект свечения). Прозрачность — была.
+    • CURVE / WAVE SIZE: слайдеры «Размер кривой» (0.5-20) и «Частота
+      волны» (1-10) — для helix/wave.
+    • PULSE + RAINBOW SPEED: тумблеры «Радуга» и «Пульс» + 2 слайдера
+      скорости (0.2-8). Rainbow: hue rotation по ColorSequence каждый
+      кадр. Pulse: осцилляция прозрачности (sin(t*speed)).
+    • DASH FILL: слайдер 0-1 (отношение черты к паузе для dashed).
+    • PATH SEGMENTS: слайдер 4-20 (для multi-segment стилей).
+    • TRACER LIMIT + RANGE: слайдеры «Лимит трассеров» (1-30) и
+      «Дальность трассера» (100-5000m). Limit: при превышении —
+      удаляется старейший. Range: если shooter дальше Range от камеры —
+      трейсер не рисуется.
+    • IMPACT DOTS + RINGS: тумблеры «Точки импакта» и «Кольца импакта».
+      Точка = Drawing.Circle (filled), кольцо = Drawing.Circle (outline).
+      Появляются в точке попадания Raycast. Свой цвет, размер (2-20px),
+      время жизни (0.1-3с). Пул Drawing-объектов (правило 0.65 ок).
+    • IMPACT SIZE / COLOR / LIFETIME: 3 слайдера/колорпикер.
+    • BALLISTIC PATH PREVIEW: тумблер «Предпросмотр баллистики» —
+      рисует тонкую пунктирную линию от камеры до предсказанной точки
+      попадания (Workspace:Raycast из камеры вперёд). Только когда в
+      руках Tool. НеWrites в игру — только Drawing.
+    • КОНФИГ: ВСЕ 23 новых поля S.Bullets теперь СОХРАНЯЮТСЯ (раньше
+      8 полей — Enabled/Style/Width/Transparency/LifeTime/TeamCheck/
+      Color/TextureID). Старые конфиги читаются (новые = по умолчанию).
+    • Движок остаётся VOMAGLA-совместимым: hookmetamethod __namecall
+      Raycast, луч > 50 стадов и не дальше 5 м от камеры = выстрел.
+      Beam-pool + Attachment-pair архитектура не тронута — добавлены
+      multi-segment пути и animated color/transparency.
+    • Что НЕ тронуто из 0.76: Self ESP full, Weapon Chams, Hitbox
+      Wallcheck, LAY, InvHUD, World ESP — всё работает как раньше.
+    • DELTA-ПРАВИЛА: pool Beams по Limit×Segments (макс 30×20=600, по
+      умолчанию 12×12=144 — норм для Delta); pool Drawing.Circle для
+      импактов (макс Limit=30); animated ColorSequence — пересчёт только
+      active tracers (НЕ по пулу); E-19 чисто (Beam/Circle — клиентские
+      инстансы, в игру ничего не пишется; hookmetamethod уже существует).
+
+    НОВОЕ В 0.76 — SELF ESP FULL + WEAPON CHAMS + HITBOX WALLCHECK
+    (ТЗ 14 добор + 2 заказа юзера: «чамсы на чужое и свое оружие, и
+    если игрок за стеной то хитбоксы вырубались, это можно как и вкл
+    так и выкл»):
+    • SELF ESP — ПОЛНЫЙ АПГРЕЙД (ТЗ 14, раньше было только бокс/ник/
+      ХП/трассер, чамс/скелет/толщина/оттенки отсутствовали):
+      - SKELETON (скелет): пул Drawing-линий по Motor6D игрока. Для R15
+        гоняется по всем Motor6D-суставам (Head/HumanoidRootPart/руки/
+        ноги), для R6 — упрощённо голова/торс/2 руки/2 ноги (6 линий).
+        Цвет скелета отдельный (по умолчанию белый). Пункт ТЗ «Skeleton».
+      - CHAMS (чамс на себе): Highlight на СВОЁМ Character (AlwaysOnTop,
+        заливка+контур). Синий по умолчанию. Пункт ТЗ «Chams».
+      - VISIBLE-ONLY CHAMS: тумблер «Только видимый чамс» — ВКЛ = чамс
+        рисуется только когда между камерой и твоим персонажем нет стены
+        (переиспользован espVisState — те же лучи и кэш 0.2с, что у ESP
+        VisCheck; НИЧЕГО нового в игру не пишется, E-19 чисто). Пункт ТЗ
+        «Visible-only chams».
+      - TRACER ORIGIN: дропдаун «Откуда линия» — Низ/Центр/Верх/Мышь
+        (как у обычных трассеров игроков, раньше у Self был фиксированно
+        «низ экрана»). Пункт ТЗ «Tracer origin».
+      - THICKNESS + TRANSPARENCY: 2 слайдера — «Толщина элементов»
+        (0.5–4) и «Прозрачность элементов» (0–1). Применяются к боксу,
+        трассеру, скелету; прозрачность — и к чамсу. Раньше было зашито
+        Thickness=1.5/Transparency=0.1. Пункт ТЗ «Thickness + transparency».
+      - SEPARATE COLORS: 6 колорпикеров вместо одного общего — «Цвет:
+        бокс», «Цвет: ник», «Цвет: ХП», «Цвет: трассер», «Цвет: чамс»,
+        «Цвет: скелет». Раньше был один SelfEspColor на все элементы.
+        Пункт ТЗ «Separate colors».
+      - ОБРАТНАЯ СОВМЕСТИМОСТЬ: старые конфиги с одним SelfEspColor — при
+        загрузке цвет раскидывается во все 6 (если отдельных цветов нет).
+      - КОНФИГ: SelfEsp + SelfEspColors теперь СОХРАНЯЮТСЯ/ЗАГРУЖАЮТСЯ
+        (как InvHUD 0.74 / LAY 0.75 — раньше SelfEsp флаги ВООБЩЕ не
+        писались в конфиг, терялись при перезаходе).
+    • WEAPON CHAMS (заказ «чамсы на чужое и свое оружие»): новый раздел
+      «Chams на оружии» во вкладке «Доп. визуалы»:
+      - «Чамс на оружии врагов» — Highlight на Tool каждого видимого
+        игрока (Adornee=tool, AlwaysOnTop, заливка+контур). Цвет свой
+        (по умолчанию оранжевый).
+      - «Чамс на своём оружии» — Highlight на Tool у LocalPlayer
+        (отдельный цвет, по умолчанию зелёный).
+      - «Прозрачность чамса оружия» — слайдер 0–1 (по умолчанию 0.5).
+      - Свой/чужой — ДВА НЕЗАВИСИМЫХ тумблера (можно один, можно оба).
+      - КОНФИГ: все 6 настроек (2 тумблера/3 цвета/transparency) в
+        cfg.WeaponChams — сохраняются/загружаются как InvHUD/LAY/SE.
+    • HITBOX WALLCHECK (заказ «если игрок за стеной то хитбоксы
+      вырубались, это можно как и вкл так и выкл»):
+      - Тумблер «Скрывать хитбокс за стеной» в секции «Хитбокс» — ВКЛ =
+        Hitbox Expander НЕ раздувает root игрокам за стеной (espVisState
+        вернул «wall» → восстанавливается оригинальный размер, как будто
+        хитбокс выключен). ВЫКЛ (по умолчанию) = хитбокс работает как
+        раньше на всех в радиусе. Лучи переиспользуются из espVisState
+        (кэш 0.2с), ничего нового не пишется — E-19 чисто.
+      - КОНФИГ: cfg.Hitbox.VisOnly сохраняется/загружается как остальные
+        поля хитбокса.
+    • Что НЕ тронуто из 0.75: Looking At You, InvHUD, World ESP, трассеры
+      игроков, Resource ESP, сейф-зона, аимбот, анти-отдача, HUD — всё
+      работает как в 0.75.
+    • DELTA-ПРАВИЛА: чамсы — Highlight (один на Tool/Character, не пул
+      по кадрам — переиспользуется, правило 0.65); скелет — пул Drawing-
+      линий фиксированного размера (16 — гарантированный максимум R15);
+      wallcheck — espVisState (кэш 0.2с, не каждый кадр новый луч); E-19
+      чисто (Highlight на Tool/Character — клиентский инстанс, чит
+      ничего не пишет в свойства персонажа или оружия).
+
+    НОВОЕ В 0.75 — LOOKING AT YOU (ТЗ 10, заказ: «вот тут я лично не
+    разобрался, что делать ты знаешь»):
+    • ЦВЕТА СТАТУСОВ: 3 новых колорпикера — «Цвет: смотрит» / «Цвет:
+      возможно» / «Цвет: не смотрит». Раньше цвета (красный/жёлтый/
+      серый) были ЗАШИТЫ в код — в меню не менялись, хотя поля в LAY
+      существовали. Теперь настраиваются как угодно (пункт ТЗ «Looking /
+      maybe / not looking colors»).
+    • VISIBLE ONLY: тумблер «Только видимые (сквозь стену не показывать)»
+      (по умолчанию ВЫКЛ) — в списке показываются ТОЛЬКО игроки с прямой
+      видимостью от камеры (переиспользован существующий espVisState —
+      те же лучи и кэш 0.2с, что у ESP VisCheck; ничего нового не
+      создаётся, E-19 чисто). Игроки за стеной в список не попадают
+      (пункт ТЗ «Visible only»).
+    • КОНФИГ: настройки LAY (включение/порог/размер текста/3 цвета/
+      VisOnly) теперь СОХРАНЯЮТСЯ и ЗАГРУЖАЮТСЯ (как InvHUD в 0.74 —
+      раньше флаги Lay* вообще не писались в конфиг, терялись при
+      перезаходе). Старые конфиги читаются (новые поля = значения
+      по умолчанию).
+    • Что уже было в 0.70 и НЕ тронуто: список игроков слева, процент
+      «нацеленности», порог 0.90-0.99, размер текста 8-20, пул лейблов
+      (0.71), обновление 4 Гц.
+
+    НОВОЕ В 0.74 — HOTBAR ESP / ИНВЕНТАРЬ ЦЕЛИ (ТЗ 9, заказ: «что не
+    добавлял из этой части промта — обязательно добавляй»):
+    • 3D-ПРЕВЬЮ ПРЕДМЕТОВ (ViewportFrame): тумблер «3D-превью предметов» —
+      вместо плоской иконки в ячейке рисуется настоящее 3D-миниатюра предмета
+      (клон Handle в WorldModel внутри ViewportFrame). Только когда у
+      предмета есть Handle, иначе fallback на иконку/текст. СВОЯ КАМЕРА
+      каждая панель (одна, переиспользуется). Объекты переиспользуются
+      (правило 0.65 — Instance.new НЕ в покадровом блоке): ВП создаётся
+      раз, клон Handle только при смене подписи (1-2 раза в сек, не каждый
+      кадр). Тумблер по умолчанию ВЫКЛ (тяжёлый на слабых телефонах).
+    • ЛИМИТ СЛОТОВ: слайдер «Лимит слотов» (4-16, по умолчанию 8) — рисуются
+      первые N предметов (отсортированы: В РУКАХ → алфавит), остальные не
+      показываются (но число видов в строке статуса = полное).
+    • UNLIMITED DISTANCE: тумблер «Без лимита дистанции» — по умолчанию
+      ВЫКЛ, в режиме «по взгляду» работают только игроки в радиусе
+      LookRadius пикселей; ВКЛ = панель ловит игрока по взгляду на ЛЮБОЙ
+      дистанции (если его голова видна в экран). Пункт ТЗ «Unlimited
+      distance option».
+    • VISIBLE ONLY: тумблер «Только видимые (сквозь стену не показывать)» —
+      по умолчанию ВЫКЛ. ВКЛ: панель рисуется ТОЛЬКО если между камерой и
+      целью нет стены (переиспользован существующий espVisState — те же
+      лучи, что у ESP VisCheck; ничего нового не пишет в игру, E-19 чисто).
+      Пункт ТЗ «Visible only».
+    • РАЗМЕР ТЕКСТА: слайдер «Размер текста в ячейке» (7-14, по умолчанию 9) —
+      размер имени предмета и подписей «В РУКАХ»/«xN». Пункт ТЗ «Position +
+      text size» (позиция панели — уже была: перетаскивание + сохранение в
+      FUST_invhud_pos.json).
+    • ПРОЗРАЧНОСТЬ И ЦВЕТА: слайдер «Прозрачность панели» (0-1, по умолчанию
+      0.05) + 4 колорпикера — «Цвет панели» (фон), «Цвет ячейки»,
+      «Цвет рамки» (полоса под заголовком), «Цвет экипированного»
+      (предметов «В РУКАХ»). Пункт ТЗ «Transparency + colors».
+    • КОНФИГ: ВСЕ настройки InvHUD (включая старые Enabled/Scale/Pinned/
+      Look/LookRadius и новые 3D/лимит/UnlimitedDist/VisOnly/TextSize/
+      Transparency/4 цвета) теперь СОХРАНЯЮТСЯ и ЗАГРУЖАЮТСЯ (раньше
+      InvHUD-флаги в конфиг не писались — терялись при перезаходе).
+      Старые конфиги читаются (новые поля = значения по умолчанию).
+    • ПРОИЗВОДИТЕЛЬНОСТЬ (E-03/L-03/0.65/E-19): ViewportFrame и клон Handle
+      создаются ТОЛЬКО при смене подписи (1-2 Гц, не в кадре), пулы
+      переиспользуются (лишнее прячется, не уничтожается); Visible Only
+      переиспользует espVisState (кэш 0.2 сек, как VisCheck); в игру
+      пишется ТОЛЬЬКО клон Handle в WorldModel (один экземпляр на ячейку,
+      мир не трогается, E-19 чисто — Handle:Clone() это локальный объект
+      внутри панели, не персонаж).
+
+    НОВОЕ В 0.73 — WORLD ESP, ПУНКТ 5 ТЗ (заказ: «вот тут очень важная
+    часть чита, внимательно отвечай и делай»):
+    • Новая вкладка «World ESP» на странице ESP — подписи на предметах
+      МИРА: выпавшие предметы (в т.ч. Tool'ы на земле), ткань/конопля,
+      мешки для трупов/трупы, контейнеры, узлы руд, ящики, бочки,
+      спальники — 8 категорий из ТЗ.
+    • CATEGORY DROPDOWN: мульти-дропдаун «Категории» — галочками
+      выбираешь, какие категории показывать (все 8 включены по умолчанию).
+    • DISTANCE + LABEL SIZE: тумблер «Дистанция в подписи» + слайдер
+      «Размер текста» (8–18). Подпись вида «Бочка · 34м».
+    • MAX LABEL COUNT: слайдер «Лимит подписей» (10–200, по умолчанию
+      50) — рисуются БЛИЖАЙШИЕ, список пересортировывается 4 раза в сек.
+    • CATEGORY / CUSTOM COLORS: свой колорпикер на КАЖДУЮ категорию
+      (8 штук) — цвет подписи каждой категории настраивается отдельно.
+    • SMOOTHER LABEL MOVEMENT: слайдер «Плавность подписей» (0.05–1):
+      подпись едет за предметом экспоненциальным лерпом, без дёрганья
+      при повороте камеры; 1 = мгновенно (как раньше). Большой прыжок
+      (>150 px) — мгновенный снап, без «полётов» по экрану.
+    • АНТИ-ДУБЛЬ со старыми разделами: если включён «Лут (бочки и
+      ящики)» или «Мешки с добычей» — их объекты World ESP НЕ рисует
+      второй раз (уже в trackedBackpacks); если включён Resource ESP —
+      узлы из resTracked тоже пропускаются.
+    • ПРОИЗВОДИТЕЛЬНОСТЬ (E-03/L-03/0.65): скан — ТОЛЬКО фоновый цикл
+      чанками по 300 объектов с task.wait() МЕЖДУ чанками (не чаще
+      раза в 8 сек и только при включённом тумблере), новые объекты
+      ловит DescendantAdded; в кадре — только отрисовка готовых
+      подписей из пула SafeDrawing (в кадре ничего не создаётся, кроме
+      первого появления подписи), task.wait в RenderStepped нет.
+      Пишет в игру ТОЛЬКО Drawing (E-19 чисто).
+    • Поиск — по имени объекта + тексту ProximityPrompt (подобрать/
+      pick up → «выпавшие», спать/sleep → «спальники»), как у лута и
+      Resource ESP. Игра зовёт объекты иначе — скинь имя с карты,
+      добавлю ключ (журнал: WORLD ESP примеры имён).
+    • КОНФИГ: все тумблеры/слайдеры/цвета/категории World ESP
+      сохраняются и загружаются; старые конфиги читаются (всё ВЫКЛ).
+
+    НОВОЕ В 0.72 — МЕТКА «СЕЙФ-ЗОНА» НА ESP ИГРОКОВ (заказ: «в вомгале,
+    если тип в сейве, это отображается — добавь тоже»; перенос из VOMAGLA
+    с адаптацией, пункт ТЗ 4):
+    • Новый тумблер «ESP: метка сейф-зоны» (страница ESP, флаг ESPSafeZone,
+      по умолчанию ВЫКЛ): под боксом игрока появляется зелёная метка
+      «СЕЙФ-ЗОНА», если он стоит в безопасной зоне (как во VOMAGLA).
+    • Определение — как в VOMAGLA: (1) атрибуты SafeZone/InSafeZone/
+      IsInSafeZone/Protected/SpawnProtected/Invincible/Invulnerable/
+      NoDamage/DamageBlocked на игроке/персонаже/Humanoid/руте (все
+      проверки в pcall); (2) зоны из папок Workspace.SafeZones (все
+      BasePart) и Workspace.BuildingBlockedZones (только части, у которых
+      в цепочке родителей есть fishing village/outpost/bandit camp/
+      safe zone/safezone/spawn или имя содержит «safe»); точка-в-объёме
+      (PointToObjectSpace) с запасом 2.5/4/2.5 студа, Ball — эллипсоид;
+      мёртвые зоны вычищаются из кэша.
+    • ПРОИЗВОДИТЕЛЬНОСТЬ (правила E-03/L-03/0.65): скан папок зон — не
+      чаще 1 раза в 2 сек и ТОЛЬКО при включённом тумблере (папки
+      маленькие, это НЕ полный скан воркспейса); статус игрока
+      кэшируется на 0.25 сек (4 Гц — как Looking At You); метка —
+      Drawing-текст Safe в существующем пуле ensureEspDrawings (в кадре
+      ничего не создаётся); task.wait в RenderStepped нет.
+    • НИЧЕГО не пишет в игру — только чтение атрибутов и позиций
+      (банк-безопасно, правило E-19 соблюдено).
+    • Конфиг: флаг ESPSafeZone сохраняется/загружается; старые конфиги
+      читаются (метка просто выключена). Аимбот фильтр сейф-зон из ТЗ
+      п.3 НЕ тронут — не заказан (детектор уже в чите, добавить фильтр
+      в аим-цикл теперь дёшево).
+
+    НОВОЕ В 0.71 — УБОРКА «ЗАМОРОЗОК» + АУДИТ ПО BUGS.md (заказ: «кнопка
+    заморозить нам не сдалась, HUD сделай полностью плавающим, в чите
+    должна быть возможность закрепить, сверь чит с анти-читом и ошибками»):
+    • УДАЛЕНЫ ВСЕ КНОПКИ «ЗАМОРОЗКА/ЗАМОРОЗ» С ЭКРАНА: строка-кнопка в
+      микро-HUD, кнопка в заголовке панели инвентаря, плавающая кнопка
+      ЗАМОРОЗ (заморозка движения) — вся фича движка заморозки движения
+      удалена ЦЕЛИКОМ: якорь персонажа (root.Anchored) — тот же класс
+      риска, что и бан E-19 («WALKSPEED 1000», 10 лет). Чит больше НИЧЕГО
+      не пишет в свойства персонажа (правило E-19 расширено на все фичи).
+    • МИКРО-HUD (FPS/пинг/ТПС/игроки/админ/оружие) — ПОЛНОСТЬЮ ПЛАВАЮЩИЙ:
+      тащится мышью И пальцем в любое место, не уходит за край (клэмп),
+      возвращается в экран при повороте телефона, ПОЗИЦИЯ ЗАПОМИНАЕТСЯ
+      между заходами (FUST_hud_pos.json). Закрепление — ТОЛЬКО тумблером
+      «Закрепить HUD на месте» в меню (ESP -> HUD на экране): случайный
+      тап при игре с телефона панель не сдвинет.
+    • Панель инвентаря цели — закрепляется тумблером «Закрепить панель
+      инвентаря» (Аимбот -> Цель); кнопка с панели убрана.
+    • АУДИТ 0.70-КОДА ПО BUGS.md (сверка с реестром ошибок и анти-читом):
+      - L-03 (лаги лута): Resource ESP сканировал Workspace СИНХРОННО в
+        RenderStepped (3000 объектов одним кадром = спайк FPS — та же
+        ошибка, что у лута в 0.52). ПЕРЕДЕЛАНО: фоновый task.spawn-цикл,
+        чанки по 400 объектов с task.wait() между чанками, проход раз в
+        12 сек, лимит 6000. В кадре — только лёгкая отрисовка.
+      - Правило 0.65 (нет Instance.new в покадровых блоках): Looking At
+        You пересоздавал лейблы каждые 0.25с. ПЕРЕДЕЛАНО: пул лейблов,
+        переиспользование, лишние скрываются.
+      - Проверено по остальным пунктам: битовых сдвигов << / >> нет (E-02);
+        task.wait в RenderStepped нет (E-15); хуков метатаблиц новых нет;
+        Drawing через SafeDrawing; cleanup всех новых фич в выгрузке (E-18);
+        дубликатов Flag нет. Радар/стрелки/хиты/анти-АФК из 0.67 не тронуты.
+
+    НОВОЕ В 0.70 — НЕДОСТАЮЩИЕ ФУНКЦИИ ИЗ ТЗ (доработка по промту;
+    всё, что уже было в 0.64-0.67, НЕ тронуто):
+    • RESOURCE ESP (новая вкладка ESP -> «Доп. визуалы»): подписи
+      [Камень/Металл/Сера/Деревья] + дистанция на ресурсах карты.
+      Категории вкл/выкл по отдельности, дальность, размер текста,
+      цвет. Скан раз в 2 сек (уроки E-03/E-15 — НЕ каждый кадр),
+      лимит 60 видимых подписей, поиск по имени без учёта регистра.
+    • LOOKING AT YOU (там же): список слева — смотрит ли игрок на
+      тебя + процент «нацеленности». Красный = смотрит, жёлтый =
+      возможно, серый = не смотрит. Порог настраивается (0.90-0.99),
+      обновление 4 раза в сек.
+    • PLAYER TRACERS (там же): линии от края экрана (низ/центр/
+      верх/мышь — выбор) до каждого игрока. Толщина, прозрачность,
+      цвет, радуга со скоростью, дальность. Вайтлист уважается.
+      Пул из 24 линий (SafeDrawing — нет Drawing, фича тихо спит).
+    • SELF ESP (там же): бокс + ник + ХП числом + трассер от низа
+      на СВОЁМ персонаже, цвет настраивается.
+    • ИНВЕНТАРЬ ЦЕЛИ ПО ВЗГЛЯДУ (Аимбот -> Цель): тумблер «по
+      взгляду (без аима)» + радиус захвата в пикселях — панель
+      инвентаря показывает лут игрока, на которого смотрит камера,
+      аимбот включать не надо (пункт ТЗ «Hotbar ESP: look at a
+      player to see available tools»).
+    • ХИТЫ: питч звука (0.1-4), свой звук по rbxassetid:// ID,
+      кнопка «Тест звука» (проверить громкость/питч сразу).
+    • ИНВЕНТАРЬ HUD: ячейки 56x64, полные имена предметов БЕЗ
+      троеточий (перенос строки вместо обрезки — пункт ТЗ 1.1).
 
     НОВОЕ В 0.67 — РАДАР + СТРЕЛКИ ЗА ЭКРАНОМ + АИМБОТ-ДОДЕЛКИ (из ТЗ):
     • РАДАР (новая вкладка ESP -> «Радар»): круглый, тянется пальцем/мышью
@@ -787,7 +1235,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.67 DELTA+XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.80 DELTA+XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -835,7 +1283,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.67"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.80"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1056,6 +1504,10 @@ if getgenv().FUST_AimCleanup then
 pcall(getgenv().FUST_AimCleanup)
 end
 getgenv().FUST_AimCleanup = nil
+if getgenv().FUST_AimBtnCleanup then -- 0.80: мобильная кнопка AIM
+pcall(getgenv().FUST_AimBtnCleanup)
+end
+getgenv().FUST_AimBtnCleanup = nil
 if getgenv().FUST_ASCleanup then
 pcall(getgenv().FUST_ASCleanup)
 end
@@ -1107,7 +1559,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.67 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.80 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -1575,407 +2027,3 @@ y = y - (Minimum.Y - h)
 end
 h = Minimum.Y
 end
-self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2FromOffset(x, y)})
-self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2FromOffset(w, h)})
-end)
-end
-Instances.OnHover = function(self, Function)
-if not self.Instance then
-return
-end
-return Library:Connect(self.Instance.MouseEnter, Function)
-end
-Instances.OnHoverLeave = function(self, Function)
-if not self.Instance then
-return
-end
-return Library:Connect(self.Instance.MouseLeave, Function)
-end
-end
-local CustomFont = { } do
-function CustomFont:New(Name, Weight, Style, Data)
--- 0.49: getcustomasset убран полностью — детектится анти-читом
--- ("Exploit detected; getcustomasset"). Возвращаем Roblox шрифт.
--- FontFace хочет Font object, не EnumItem — используем Font.fromEnum.
-return Font.fromEnum(Enum.Font.GothamMedium)
-end
-do
--- 0.49: кастомные шрифты убраны — грузились через getcustomasset,
--- который детектится анти-читом. Используем Roblox GothamMedium.
-Library.Font = Font.fromEnum(Enum.Font.GothamMedium)
-end
-end
-Library.Holder = Instances:Create("ScreenGui", {
-Parent = gethui(),
-Name = "\0",
-ZIndexBehavior = Enum.ZIndexBehavior.Global,
-DisplayOrder = 2,
-ResetOnSpawn = false
-})
-Library.UnusedHolder = Instances:Create("ScreenGui", {
-Parent = gethui(),
-Name = "\0",
-ZIndexBehavior = Enum.ZIndexBehavior.Global,
-Enabled = false,
-ResetOnSpawn = false
-})
-Library.Unload = function(self)
-for Index, Value in self.Connections do
-Value.Connection:Disconnect()
-end
-for Index, Value in self.Threads do
-coroutine.close(Value)
-end
-if self.Holder then
-self.Holder:Clean()
-end
-Library = nil
-getgenv().Library = nil
-end
-Library.Round = function(self, Number, Float)
-local Multiplier = 1 / (Float or 1)
-return MathFloor(Number * Multiplier + 0.5) / Multiplier
-end
-Library.Thread = function(self, Function)
-local NewThread = coroutine.create(Function)
-coroutine.wrap(function()
-coroutine.resume(NewThread)
-end)()
-TableInsert(self.Threads, NewThread)
-return NewThread
-end
-Library.SafeCall = function(self, Function, ...)
-local Arguements = { ... }
-local Success, Result = pcall(Function, TableUnpack(Arguements))
-if not Success then
-warn(Result)
-return false
-end
-return Success
-end
-Library.Connect = function(self, Event, Callback, Name)
-Name = Name or StringFormat("connection_number_%s_%s", self.UnnamedConnections + 1, HttpService:GenerateGUID(false))
-local NewConnection = {
-Event = Event,
-Callback = Callback,
-Name = Name,
-Connection = nil
-}
-Library:Thread(function()
-NewConnection.Connection = Event:Connect(Callback)
-end)
-TableInsert(self.Connections, NewConnection)
-return NewConnection
-end
-Library.Disconnect = function(self, Name)
-for _, Connection in self.Connections do
-if Connection.Name == Name then
-Connection.Connection:Disconnect()
-break
-end
-end
-end
-Library.NextFlag = function(self)
-local FlagNumber = self.UnnamedFlags + 1
-return StringFormat("flag_number_%s_%s", FlagNumber, HttpService:GenerateGUID(false))
-end
--- 0.60: прозрачность фона окна чита (слайдер в Оформлении)
-Library.MenuBgTransparency = 0
-function Library:SetMenuBgTransparency(v)
-pcall(function()
-v = math.clamp(tonumber(v) or 0, 0, 0.9)
-Library.MenuBgTransparency = v
-for _, fr in ipairs(Library.MenuBgFrames or {}) do
-pcall(function()
-fr.BackgroundTransparency = v
-end)
-end
-end)
-end
--- 0.67: ПРОЗРАЧНОСТЬ ПАНЕЛЕК — сами панели секций (рамка + внутренняя
--- часть). FadeItem читает текущее значение при каждом открытии меню,
--- поэтому слайдер дружит с анимацией появления.
-function Library:SetPanelTransparency(v)
-pcall(function()
-v = math.clamp(tonumber(v) or 0, 0, 0.9)
-Library.PanelTransparency = v
-for _, fr in ipairs(Library.PanelFrames or {}) do
-pcall(function()
-if fr and fr.Parent then
-fr.BackgroundTransparency = v
-end
-end)
-end
-end)
-end
-Library.AddToTheme = function(self, Item, Properties)
-if type(Item) == "table" then
-Item = Item.Instance or Item
-end
-local ThemeData = {
-Item = Item,
-Properties = Properties,
-}
-for Property, Value in ThemeData.Properties do
-if type(Value) == "string" then
-if not self.Theme[Value] then
-Item[Property] = Value
-end
-Item[Property] = self.Theme[Value]
-else
-Item[Property] = Value()
-end
-end
-TableInsert(self.ThemeItems, ThemeData)
-self.ThemeMap[Item] = ThemeData
-end
-Library.ToRich = function(self, Text, Color)
-return '<font color="rgb(' .. MathFloor(Color.R * 255) .. ', ' .. MathFloor(Color.G * 255) .. ', ' .. MathFloor(Color.B * 255) .. ')">' .. Text .. '</font>'
-end
-Library.GetConfig = function(self)
-local Config = { }
-for Index, Value in Library.Flags do
-pcall(function()
-if type(Value) == "table" and Value.Key ~= nil then
-Config[Index] = {Key = tostring(Value.Key), Mode = tostring(Value.Mode or "Toggle")}
-elseif type(Value) == "table" and Value.Color ~= nil then
-local hex = "#FFFFFF"
-if type(Value.HexValue) == "string" then
-hex = "#" .. Value.HexValue
-elseif typeof(Value.Color) == "Color3" then
-hex = "#" .. Value.Color:ToHex()
-end
-Config[Index] = {Color = hex}
-else
-Config[Index] = Value
-end
-end)
-end
-return HttpService:JSONEncode(Config)
-end
-Library.LoadConfig = function(self, Config)
-local OkDecoded, Decoded = pcall(function()
-return HttpService:JSONDecode(Config)
-end)
-if not OkDecoded or type(Decoded) ~= "table" then
-warn("[alt.gg] LoadConfig: файл конфига битый")
-return false
-end
-for Index, Value in Decoded do
-local SetFunction = Library.SetFlags[Index]
-if SetFunction then
-pcall(function()
-if type(Value) == "table" and Value.Key ~= nil then
-SetFunction(Value)
-elseif type(Value) == "table" and Value.Color ~= nil then
-SetFunction(Value.Color)
-else
-SetFunction(Value)
-end
-end)
-end
-end
-return true
-end
-Library.DeleteConfig = function(self, Config)
-if isfile(Library.Folders.Configs .. "/" .. Config) then
-delfile(Library.Folders.Configs .. "/" .. Config)
-end
-end
-Library.RefreshConfigsList = function(self, Element)
-local List = { }
-local ReturnList = { }
-List = listfiles(Library.Folders.Configs)
-for Index = 1, #List do
-local File = List[Index]
-if File:sub(-5) == ".json" then
-local Position = File:find(".json", 1, true)
-local StartPosition = Position
-local Character = File:sub(Position, Position)
-while Character ~= "/" and Character ~= "\\" and Character ~= "" do
-Position = Position - 1
-Character = File:sub(Position, Position)
-end
-if Character == "/" or Character == "\\" then
-TableInsert(ReturnList, File:sub(Position + 1, StartPosition - 1))
-end
-end
-end
-Element:Refresh(ReturnList)
-end
-Library.ChangeItemTheme = function(self, Item, Properties)
-if type(Item) == "table" then
-Item = Item.Instance or Item
-end
-if not self.ThemeMap[Item] then
-return
-end
-self.ThemeMap[Item].Properties = Properties
-self.ThemeMap[Item] = self.ThemeMap[Item]
-end
-Library.ChangeTheme = function(self, Theme, Color)
-self.Theme[Theme] = Color
-for _, Item in self.ThemeItems do
-for Property, Value in Item.Properties do
-if type(Value) == "string" and Value == Theme then
-Item.Item[Property] = Color
-elseif type(Value) == "function" then
-Item.Item[Property] = Value()
-end
-end
-end
-end
-Library.IsMouseOverFrame = function(self, Frame)
-Frame = Frame.Instance
-local MousePosition = Vector2New(Mouse.X, Mouse.Y)
-return MousePosition.X >= Frame.AbsolutePosition.X and MousePosition.X <= Frame.AbsolutePosition.X + Frame.AbsoluteSize.X
-and MousePosition.Y >= Frame.AbsolutePosition.Y and MousePosition.Y <= Frame.AbsolutePosition.Y + Frame.AbsoluteSize.Y
-end
-Library.Lerp = function(self, Start, Finish, Time)
-return Start + (Finish - Start) * Time
-end
-Library.CompareVectors = function(self, PointA, PointB)
-return (PointA.X < PointB.X) or (PointA.Y < PointB.Y)
-end
-Library.IsClipped = function(self, Object, Column)
-local Parent = Column
-local BoundryTop = Parent.AbsolutePosition
-local BoundryBottom = BoundryTop + Parent.AbsoluteSize
-local Top = Object.AbsolutePosition
-local Bottom = Top + Object.AbsoluteSize
-return Library:CompareVectors(Top, BoundryTop) or Library:CompareVectors(BoundryBottom, Bottom)
-end
-Library.CreateColorpicker = function(self, Data)
-local Colorpicker = {
-Flag = Data.Flag,
-Hue = 0,
-Saturation = 0,
-Value = 0,
-Color = Color3.fromRGB(0, 0, 0),
-Hex = "#000000",
-IsOpen = false
-}
-local Items = { } do
-Items["ColorpickerButton"] = Instances:Create("TextButton", {
-Parent = Data.Parent.Instance,
-Name = "\0",
-FontFace = Library.Font,
-TextColor3 = FromRGB(0, 0, 0),
-BorderColor3 = FromRGB(0, 0, 0),
-Text = "",
-AutoButtonColor = false,
-Size = UDim2New(0, 16, 0, 16),
-BorderSizePixel = 0,
-TextSize = 14,
-BackgroundColor3 = FromRGB(148, 255, 237)
-})
-Instances:Create("UICorner", {
-Parent = Items["ColorpickerButton"].Instance,
-Name = "\0",
-CornerRadius = UDimNew(1, 0)
-})
-Instances:Create("UIStroke", {
-Parent = Items["ColorpickerButton"].Instance,
-Name = "\0",
-Color = Library.Theme["Outline"],
-ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-}):AddToTheme({Color = 'Outline'})
-Items["Glow"] = Instances:Create("ImageLabel", {
-Parent = Items["ColorpickerButton"].Instance,
-Name = "\0",
-ImageColor3 = FromRGB(148, 255, 237),
-ScaleType = Enum.ScaleType.Slice,
-ImageTransparency = 0.800000011920929,
-BorderColor3 = FromRGB(0, 0, 0),
-Size = UDim2New(1, 25, 1, 25),
-AnchorPoint = Vector2New(0.5, 0.5),
-Image = "http://www.roblox.com/asset/?id=18245826428",
-BackgroundTransparency = 1,
-Position = UDim2New(0.5, 0, 0.5, 0),
-ZIndex = 2,
-BorderSizePixel = 0,
-SliceCenter = RectNew(Vector2New(21, 21), Vector2New(79, 79))
-})
-Items["ColorpickerWindow"] = Instances:Create("TextButton", {
-Parent = Library.UnusedHolder.Instance,
-Name = "\0",
-FontFace = Library.Font,
-TextColor3 = FromRGB(0, 0, 0),
-BorderColor3 = FromRGB(0, 0, 0),
-Text = "",
-AutoButtonColor = false,
-Position = UDim2New(0, 94, 0, 60),
-Size = UDim2New(0, 160, 0, 160),
-BorderSizePixel = 0,
-TextSize = 14,
-BackgroundColor3 = Library.Theme["Background"]
-}):AddToTheme({BackgroundColor3 = 'Background'})
-table.insert(Library.MenuBgFrames, Items["ColorpickerWindow"].Instance)
-Instances:Create("UICorner", {
-Parent = Items["ColorpickerWindow"].Instance,
-Name = "\0",
-CornerRadius = UDimNew(0, 6)
-})
-Items["Palette"] = Instances:Create("TextButton", {
-Parent = Items["ColorpickerWindow"].Instance,
-Name = "\0",
-FontFace = Library.Font,
-TextColor3 = FromRGB(0, 0, 0),
-BorderColor3 = FromRGB(0, 0, 0),
-Text = "",
-AutoButtonColor = false,
-Position = UDim2New(0, 8, 0, 8),
-Size = UDim2New(1, -40, 1, -16),
-BorderSizePixel = 0,
-TextSize = 14,
-BackgroundColor3 = FromRGB(148, 255, 237)
-})
-Instances:Create("UICorner", {
-Parent = Items["Palette"].Instance,
-Name = "\0",
-CornerRadius = UDimNew(0, 5)
-})
-Items["Saturation"] = Instances:Create("Frame", {
-Parent = Items["Palette"].Instance,
-Name = "\0",
-BorderColor3 = FromRGB(0, 0, 0),
-Size = UDim2New(1, 1, 1, 0),
-BorderSizePixel = 0
-})
-Instances:Create("UIGradient", {
-Parent = Items["Saturation"].Instance,
-Name = "\0",
-Transparency = NumSequence{NumSequenceKeypoint(0, 1), NumSequenceKeypoint(1, 0)}
-})
-Instances:Create("UICorner", {
-Parent = Items["Saturation"].Instance,
-Name = "\0",
-CornerRadius = UDimNew(0, 5)
-})
-Items["Value"] = Instances:Create("Frame", {
-Parent = Items["Palette"].Instance,
-Name = "\0",
-BorderColor3 = FromRGB(0, 0, 0),
-Size = UDim2New(1, 1, 1, 1),
-BorderSizePixel = 0,
-BackgroundColor3 = FromRGB(0, 0, 0)
-})
-Instances:Create("UIGradient", {
-Parent = Items["Value"].Instance,
-Name = "\0",
-Rotation = 90,
-Transparency = NumSequence{NumSequenceKeypoint(0, 1), NumSequenceKeypoint(1, 0)}
-})
-Instances:Create("UICorner", {
-Parent = Items["Value"].Instance,
-Name = "\0",
-CornerRadius = UDimNew(0, 5)
-})
-Items["PaletteDragger"] = Instances:Create("Frame", {
-Parent = Items["Palette"].Instance,
-Name = "\0",
-BorderColor3 = FromRGB(0, 0, 0),
-Size = UDim2New(0, 5, 0, 5),
-BorderSizePixel = 0
-})
-Instances:Cr

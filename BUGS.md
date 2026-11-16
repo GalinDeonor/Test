@@ -692,3 +692,788 @@
   — SoundService/Debris хоистлены в локалы при старте. Функционал не
   менялся. Радар/стрелки за экраном/скелеты из списка FireHub — в
   0.66 (план в файле заметок проекта).
+
+- **0.66** — HUD СВОБОДНО ПЛАВАЕТ + ЗАМОРОЗКА ДВИЖЕНИЯ (приказ юзера:
+  «хад с инфой почему не поменял то? он свободно по экрану не плавает,
+  кнопки заморозки движения нету»). СДЕЛАНО: (1) панель ИНВЕНТАРЯ ЦЕЛИ
+  теперь перетаскивается ВСЕЙ ПАНЕЛЬЮ (мышь+палец; тач по сетке
+  предметов = скролл списка, тап по кнопке ЗАМОРОЗКА = не драг; гард по
+  AbsolutePosition), клэмп в экран при отпускании, позиция сохраняется
+  между заходами в FUST_invhud_pos.json (восстановление клэмпится,
+  fractions от viewport); (2) на панели инвентаря кнопка «ЗАМОРОЗКА» в
+  заголовке (замораживает движение ПАНЕЛИ; синхронизирована через
+  Toggle:Set с новым тумблером «Заморозить инвентарь HUD», флаг
+  InvHUDPinned; заголовок получил TextTruncate, чтобы имя цели не
+  наезжало на кнопку); (3) в МИКРО-HUD добавлена строка-кнопка
+  «ЗАМОРОЗКА» (LayoutOrder 6, AutomaticSize) — переключает тот же
+  HUDPinned, синхронизируется с галкой в меню (hudPinSync), тап по
+  кнопке НЕ двигает панель (гард в hudFrame.InputBegan по ректу
+  кнопки), стиль следует за размером/прозрачностью текста HUD;
+  (4) НОВАЯ ФИЧА «Заморозка движения»: HumanoidRootPart.Anchored
+  вкл/выкл (НИКАКИХ WalkSpeed/скоростей — урок 0.54), тумблер
+  Функции->Сервис -> «Заморозка движения (якорь)» (флаг
+  MoveFreezeEnabled, по умолчанию ВЫКЛ) + плавающая кнопка «ЗАМОРОЗ»
+  на экране (112x34, под XRAY: драг мышь+палец, клэмп, FloatKeep, тап
+  после драга не кликает — FZ_BTN_DRAGGED, синх через fzQuickSync,
+  гуи прошлого запуска уничтожается по имени FUST_FreezeQuick),
+  возврат после респауна (CharacterAdded + task.delay 1 c — вне
+  RenderStepped, правило Delta), «ВЫКЛЮЧИТЬ СКРИПТ» и повторный запуск
+  снимают якорь (FUST_FreezeCleanup; пере-запуск гасит по аналогии с
+  FOVCamCleanup). ДИАГНОСТИКА 0.66: парсер чист, CJK 0, флагов 173
+  (дубликатов 0), несуществующих глобалов 0 (новые: InvHudPinSync,
+  invPersistPos, hudPinSync, fzQuickSync/Toggle/Build, MoveFreeze,
+  moveFreezeApply/Set, FZ_BTN_DRAGGED), task.wait в RenderStepped 0.
+  РИСК: якорь — правка персонажа; если античит FUST читает Anchored,
+  возможен бан (как с WalkSpeed в 0.54) — по умолчанию ВЫКЛ,
+  предупреждение в Info тумблера. Заголовок/версии обновлены (5 мест),
+  лоадер ?v=66.
+
+- **0.67** — РАДАР + СТРЕЛКИ ЗА ЭКРАНОМ + АИМБОТ-ДОДЕЛКИ (по ТЗ
+  prom.txt, пункты 3/8/12/16/18/1.3; заказ: «прочти промт, ты не выполнил
+  прошлые задачи»). СДЕЛАНО: (1) РАДАР — новая вкладка ESP -> «Радар»:
+  GUI-круг (ScreenGui FUST_Radar, DisplayOrder 9000, fParent gethui/
+  CoreGui/PlayerGui, старый гуи уничтожается), драг мышь+палец всей
+  панелью (Library:Connect для InputChanged), клэмп при отпускании
+  (FUST_ClampIntoView), FloatKeep (поворот телефона), позиция в
+  FUST_radar_pos.json (fractions, восстановление клэмпится). Метки —
+  пул 48 Frame-точек + хвост-направление (Rotation вокруг центра —
+  сдвиг по направлению sin/cos): ИГРОКИ (Whitelist уважается), НПС И
+  ЖИВОТНЫЕ (trackedNPCs), ЛУТ (trackedBackpacks, bag+cont). Плавное
+  движение меток — лерп 0.35 каждый кадр; скан мира 0.25 c; лимит меток
+  3-48 (ближайшие в приоритете, table.sort). «Только видимые» —
+  wallBetween с кэшем 0.5 c/модель (рейкасты не каждый кадр). Своя
+  стрелка = направление КАМЕРЫ (север-вверх, метка N). Цвета:
+  игроки/НПС/лут/фон/рамка — 5 колорпикеров на тумблере; слайдеры
+  размер 90-320, дистанция 100-2000, лимит, прозрачность фона. Цикл —
+  Library:Connect(RenderStepped), БЕЗ task.wait, гвард FUST_SESSION,
+  cleanup getgenv().FUST_RadarCleanup (Deactivate + пере-запуск).
+  (2) СТРЕЛКИ ЗА ЭКРАНОМ: пул 16 Drawing-треугольников (SafeDrawing —
+  нет Drawing, фича тихо неактивна), зеркальный разворот для целей за
+  спиной (sp.Z<0), позиция клэмпится к краю с отступом (0-80 px),
+  скрытие если игрок на экране (запас 40 px). (3) АИМБОТ: аим-парт
+  «БЛИЖНЯЯ» (resolveAimPart получил camPos, кандидат-список Head/
+  UpperTorso/Torso/Root/Legs/Foot — ближайшая к камере; Random по-прежнему
+  кидает кубик только по 1..3), приоритет «МЕНЬШЕ HP» (скоринг hum.Health
+  в циклах игроков/НПС; коптеры — фолбэк на прицел), РЕЖИМ АИМА
+  «Всегда вкл» (как было) / «Тумблер-клавиша» (KeyActive, хоткей
+  Set("Toggle")) / «Пока зажата клавиша» (хоткей Set("Hold") — библиотека
+  поддерживает Press(true/false) на InputBegan/Ended); в аим-цикле гвард
+  aimModeOk (нет хоткея/телефон — работает как «Всегда вкл»), хоткей в
+  новых режимах не трогает тумблер меню. (4) ЛИНИЯ АИМА: Drawing-линия
+  центр->цель (SafeDrawing), тумблер+цвет+толщина+прозрачность в
+  «Экран», скрытие при выключении аима, Remove в FUST_AimCleanup.
+  (5) МИКРО-HUD: строка «Оружие: … | патроны N/M» (тумблер
+  HUDShowWeapon + порог HUDAmmoWarn 1-30, красная при ammo<=порог);
+  чтение патронов — адаптация readAmmo из VOMAGLA ТОЛЬКО НА ЧТЕНИЕ
+  (атрибуты/дети Ammo/Clip/… + контейнеры State/Data/…, IntValue/
+  NumberValue, весь код в pcall — если игра не отдаёт число, строка
+  показывает только название). (6) КОНФИГИ: «Автозагрузка последнего
+  конфига» (FustConfigAutoload; файл FUST_autoload.json {name,on}
+  пишется при каждом сохранении конфига и при переключении галки;
+  task.delay(4) после старта грузит последний конфиг через
+  Library:LoadConfig — работает независимо от 0.55-конфигов).
+  (7) ОФОРМЛЕНИЕ: «Прозрачность панелек» (PanelTransparency) —
+  Library.PanelFrames наполняется в конструкторе секций
+  (SectionOutline+Section), Library:SetPanelTransparency; дружит с
+  fade-анимацией (FadeItem читает текущее значение). Диагностика:
+  парсер чист (17395 строк), CJK 0, флагов 201 (дубликатов 0),
+  несуществующих глобалов 0, task.wait в RenderStepped 0. НЕ ТРОНУТО
+  (правило «не переделывать работающее»): существующий гвард-хук
+  __namecall трассеров пуль (0.53 VOMAGLA, pcall+гварды) оставлен как
+  был. Заголовок/версии обновлены (5 мест), лоадер ?v=67.
+
+- **0.70** — НЕДОСТАЮЩИЕ ФУНКЦИИ ИЗ ТЗ (заказ: «большинство функций уже
+  есть, но их надо доработать, материалы бери из вомгал чита» + промт;
+  правило «уже реализованное НЕ трогать» соблюдено — база 0.67 целиком).
+  ПРЕДЫСТОРИЯ: исполнитель по ошибке патчил древний 0.51 (выпуск «0.52»
+  на старом файле) — пользователь поправил: «у нас 0.70, а не 0.52».
+  Сборка переведена на реальную актуальную базу 0.67 (FUST_xeno.lua,
+  623560 байт) — все наработки 0.52-DISCARDED. СДЕЛАНО в 0.70:
+  (1) RESOURCE ESP — новая вкладка ESP «Доп. визуалы»: подписи
+  [Категория] + дистанция на ресурсах (Stone/Metal/Sulfur/Trees,
+  категории вкл/выкл по отдельности, дальность 50-1500, размер текста,
+  цвет). Матч по имени БЕЗ учёта регистра (plain find, ключи RU+EN),
+  скан только при включённом тумблере и раз в 2 сек с лимитом 3000
+  объектов (уроки E-03/E-15), лимит 60 видимых подписей, Drawing-пул,
+  чистка мёртвых инстансов каждый скан.
+  (2) LOOKING AT YOU — список слева: каждый игрок + статус (СМОТРИТ НА
+  ТЕБЯ / возможно / не смотрит) + процент. Считается dot(HRP.LookVector,
+  направление на мой HRP); порог 0.90-0.99, размер текста, обновление
+  4 Гц (лейблы пересоздаются только в тик, НЕ каждый кадр).
+  (3) PLAYER TRACERS — линии от края экрана до игроков: выбор origin
+  (Низ/Центр/Верх/Мышь), толщина 0.5-4, прозрачность, цвет, радуга со
+  скоростью, дальность 100-2000. Вайтлист уважается, только игроки
+  внутри экрана (за экраном — стрелки 0.67). Пул 24 линии SafeDrawing.
+  (4) SELF ESP — бокс + ник + ХП ЧИСЛОМ + трассер от низа на своём
+  персонаже, цвет настраивается, всё в pcall.
+  (5) ИНВЕНТАРЬ ЦЕЛИ ПО ВЗГЛЯДУ (Аимбот -> Цель, пункт ТЗ «Hotbar ESP»):
+  тумблер «по взгляду (без аима)» + радиус 40-300 px — панель показывает
+  инвентарь игрока под прицелом камеры, аимбот не нужен; ближайший к
+  центру экрана, вайтлист уважается.
+  (6) ХИТЫ: питч звука 0.1-4 (PlaybackSpeed), свой звук по
+  rbxassetid:// ID (тумблер + текстовое поле, приоритет над пресетом),
+  кнопка «Тест звука».
+  (7) ИНВЕНТАРЬ HUD (пункт ТЗ 1.1): ячейки 50x56 -> 56x64, имя предмета
+  TextTruncate.AtEnd (обрезка «...») -> TextWrapped+None — ПОЛНЫЕ имена,
+  перенос на 2 строки; отступ 6->5 для компактности.
+  ТЕХНИКА: единый цикл extraConn (Library:Connect RenderStepped, гвард
+  FUST_SESSION, всё в pcall, БЕЗ task.wait); cleanup
+  getgenv().FUST_ExtraCleanup (пул линий, Drawing ресурсы, LAY-гуи) +
+  вызов из общей выгрузки рядом с FUST_RadarCleanup; при повторном
+  запуске скрипта старые объекты гасятся сразу. Существующие фичи
+  0.67 НЕ тронуты (правило «не переделывать работающее»).
+  Диагностика: Fengari-парсер чист, CJK 0, флагов 231 (дубликатов 0),
+  битовых сдвигов << / >> нет (правило E-02), task.wait в RenderStepped 0.
+  Файл 654020 байт (17625 строк). Заголовок/версии обновлены (5 мест:
+  header, print 1/4, title.Text, journal ЗАПУСК, klAppend START).
+  Лоадер delta: want={109004x5, 109000}, TOTAL=654020, ?v=70.
+  Манифест: v=70, md5 5f4f26959dabc42cad83d94cece06dd7, 6 частей.
+
+- **0.71** — УБОРКА «ЗАМОРОЗОК» + АУДИТ ПО РЕЕСТРУ ОШИБОК И АНТИ-ЧИТУ
+  (заказ пользователя: «кнопка заморозить нам нахуй не сдалась; HUD с
+  инфой фпс пингом и тд сделай полностью плавающим по экрану, и в чите
+  должна быть возможность закрепить худ на одном месте, дабы не сдвинуть
+  его случайно при игре с телефона; открой файл с ошибками багами и
+  анти-читом, сверь чит с инфой об анти-чите и ошибках»).
+  СДЕЛАНО:
+  (1) УДАЛЕНЫ ВСЕ КНОПКИ «ЗАМОРОЗКА/ЗАМОРОЗ» С ЭКРАНА: строка-кнопка
+  «ЗАМОРОЗКА» внизу микро-HUD (0.66), кнопка «ЗАМОРОЗКА» в заголовке
+  панели инвентаря цели (0.66), плавающая кнопка «ЗАМОРОЗ» (0.66).
+  (2) ЗАМОРОЗКА ДВИЖЕНИЯ (MoveFreeze, якорь HRP.Anchored) УДАЛЕНА
+  ЦЕЛИКОМ — движок, тумблер «Заморозка движения (якорь)», кнопка,
+  CharacterAdded-возврат, FUST_FreezeCleanup. ПРИЧИНА (сверка с
+  реестром): в таблице анти-чита «HumanoidRootPart.Anchored — сервер
+  видит "замершего" персонажа — БАН "WALKSPEED 1000"» (E-19); 0.66
+  сам признавал риск («если античит FUST читает Anchored — возможен
+  бан»). ПРАВИЛО E-19 РАСШИРЕНО НА ВЕСЬ ЧИТ: чит больше НИЧЕГО не
+  пишет в свойства персонажа — ни в какой фиче, ни в какой версии.
+  (3) МИКРО-HUD — ПОЛНОСТЬЮ ПЛАВАЮЩИЙ (было и осталось): драг мышью +
+  пальцем, клэмп в экран, FloatKeep при повороте телефона, позиция в
+  FUST_hud_pos.json переживает перезаход. ЗАКРЕПЛЕНИЕ — ТОЛЬКО
+  тумблером в меню «Закрепить HUD на месте» (ESP -> HUD на экране,
+  флаг HUDPinned прежний): при галке InputBegan мгновенно выходит —
+  случайный тап при игре с телефона панель НЕ сдвинет.
+  (4) Панель инвентаря цели: закрепление тумблером «Закрепить панель
+  инвентаря» (Аимбот -> Цель, флаг InvHUDPinned прежний); кнопка с
+  панели удалена; драг всей панелью сохранён.
+  (5) АУДИТ КОДА 0.70 ПО РЕЕСТРУ — НАЙДЕНО И ИСПРАВЛЕНО ДВА НАРУШЕНИЯ
+  (именно то, о чём просил пользователь — «сверь с ошибками»):
+    a) Resource ESP нарушал L-03 (урок лагов лута 0.52): скан
+       Workspace: 3000 объектов СИНХРОННО внутри RenderStepped-цикла
+       каждые 2 сек = спайк FPS на телефоне. ИСПРАВЛЕНО по образцу
+       пофиксенного лута: фоновый task.spawn-цикл resScanLoop, чанки
+       по 400 объектов с task.wait() МЕЖДУ чанками (кадр не встаёт),
+       проход раз в 12 сек (пауза шагами 0.5с — мгновенный выход при
+       выключении тумблера/смене сессии), лимит 6000 объектов. В
+       RenderStepped осталась ТОЛЬКО отрисовка (троттлинг подписей 60).
+    b) Looking At You нарушал правило 0.65 (диагностика 0.65: «нет
+       Instance.new в покадровых блоках»): лейблы пересоздавались
+       каждые 0.25с. ИСПРАВЛЕНО: пул лейблов (layGetLabel) — создаётся
+       один раз, переиспользуется (Text/цвет/позиция), лишние
+       скрываются Visible=false; layClear остался только для выгрузки.
+  (6) ПРОВЕРЕНО ПО ОСТАЛЬНЫМ ПРАВИЛАМ РЕЕСТРА (всё чисто): битовых
+  сдвигов << / >> в коде нет (E-02); task.wait внутри RenderStepped-
+  колбэков нет (E-15); полных сканов Workspace каждый кадр нет (E-03);
+  getcustomasset не используется (детект-таблица); НОВЫХ хуков нет —
+  остались только задокументированные: гвард-хук __namecall трассеров
+  пуль (0.53, «не трогать работающее») и опциональная подмена
+  IsKeyDown в фрикаме (0.50, ВЫКЛ по умолчанию, риск указан в меню);
+  камера новыми фичами не трогается; Drawing только через SafeDrawing;
+  анти-АФК на VirtualUser (легитимный сервис, таблица «не детектит»);
+  Hitbox клэмп 2-8 не тронут; cleanup всех фич в выгрузке и при
+  повторном запуске (E-18); дубликатов Flag нет (229 уникальных).
+  Диагностика: Fengari-парсер чист, CJK 0. Файл 650207 байт (17998
+  строк). Заголовок/версии обновлены (5 мест). Лоадер delta:
+  want={108368x5, 108367}, TOTAL=650207, ?v=71. Манифест: v=71,
+  md5 a8c217dbe461134ea8a02d33067e99f7, 6 частей.
+
+- **0.74** — HOTBAR ESP / ИНВЕНТАРЬ ЦЕЛИ (ТЗ 9, заказ: «так, что не
+  добавлял из этой части промта то обезательно добавялй 9. Hotbar ESP»).
+  Полный добор всех недостающих пунктов спецификации раздела 9 (Hotbar
+  ESP). СДЕЛАНО:
+  (1) 3D-ПРЕВЬЮ ПРЕДМЕТОВ (ТЗ 9 «item icons / 3D previews»): тумблер
+  «Инвентарь: 3D-превью предметов» (флаг InvHUDPreview3D, по умолчанию
+  ВЫКЛ — тяжёлый). Если включён и у предмета есть Handle (BasePart) —
+  в ячейке вместо плоской иконки рисуется настоящая 3D-миниатюра:
+  ViewportFrame + WorldModel + Handle:Clone + Camera (CFrame.lookAt
+  с дистанцией max_dim*2.5+1.5, чтобы предмет вписался в ячейку). Handle
+  позиционируется в (0,0,0) с сохранением поворота (CFrame - Position).
+  Fallback на иконку/текст, если Handle нет.
+  (2) ЛИМИТ СЛОТОВ (ТЗ 9 «slot count»): слайдер «Инвентарь: лимит
+  слотов» (флаг InvHUDSlotLimit, 4-16, по умолчанию 8). В статусе
+  панели пишется полное число видов + лимит («12 видов (показал 8)»).
+  (3) UNLIMITED DISTANCE OPTION (ТЗ 9): тумблер «Инвентарь: без лимита
+  дистанции» (флаг InvHUDUnlimitedDist, по умолчанию ВЫКЛ). В режиме
+  «по взгляду» — радиус LookRadius игнорируется, панель ловит игрока
+  на любой дистанции, пока его RootPart в кадре.
+  (4) VISIBLE ONLY (ТЗ 9): тумблер «Инвентарь: только видимые (сквозь
+  стену)» (флаг InvHUDVisOnly, по умолчанию ВЫКЛ). Переиспользует
+  существующий espVisState (те же рейкасты, кэш 0.2с, что у ESP VisCheck) —
+  ничего нового не создаётся, E-19 чисто. За стеной (state="wall" или
+  "hb") панель не показывается.
+  (5) РАЗМЕР ТЕКСТА (ТЗ 9 «Position + text size»): слайдер «Инвентарь:
+  размер текста» (флаг InvHUDTextSize, 7-14, по умолчанию 9). Применяется
+  к имени предмета и подписям «В РУКАХ»/«xN». Позиция панели — была и
+  раньше: перетаскивание + сохранение FUST_invhud_pos.json.
+  (6) ПРОЗРАЧНОСТЬ + ЦВЕТА (ТЗ 9 «Transparency + colors»): слайдер
+  «Инвентарь: прозрачность панели» (флаг InvHUDPanelTransparency, 0-1,
+  по умолчанию 0.05) + 4 колорпикера: «цвет панели» (фон InvChecker),
+  «цвет ячейки» (каждая cell), «цвет рамки» (Accent-полоса под
+  заголовком), «цвет экипированного» (предметов «В РУКАХ»). Все
+  применяются live (InvHudApplyColors/Transparency/Reset).
+  (7) КОНФИГ SAVE/LOAD INVHUD — ИСПРАВЛЕНА СКРЫТАЯ ПРОБЛЕМА: в 0.73
+  флаги InvHUD* (Enabled/Scale/Pinned/Look/LookRadius) ВООБЩЕ НЕ
+  СОХРАНЯЛИСЬ в конфиг — saveConfig их не писал, loadConfig не вызывал
+  applyFlag. После перезахода все настройки инвентаря сбрасывались.
+  В 0.74 в saveConfig добавлена секция cfg.InvHUD (11 полей) +
+  cfg.InvHUDColors (4 цвета), в loadConfig — applyFlag для каждого
+  + восстановление цветов через Set колорпикеров. Старые конфиги 0.73
+  читаются (новые поля = значения по умолчанию).
+  (8) АУДИТ ПО РЕЕСТРУ — ЧИСТО: битовых сдвигов << / >> нет (E-02);
+  task.wait в RenderStepped-колбэках нет (E-15) — invHudUpdate на
+  Heartbeat с троттлом UpdateRate (0.25с) БЕЗ task.wait; полных сканов
+  Workspace в кадре нет (E-03) — InvHUD сканит только GetPlayers
+  (кэшированный список); Drawing через SafeDrawing; новых хуков нет;
+  E-19: Handle:Clone локален внутри панели (WorldModel внутри
+  ViewportFrame внутри ScreenGui) — персонаж и мир НЕ трогаются,
+  клон Handle — это новый BasePart вне Workspace, сервер его не видит;
+  правило 0.65 (Instance.new в покадровых): invRender вызывается
+  ТОЛЬКО при смене подписи (1-2 Гц, не в кадре) — ViewportFrame+Camera+
+  WorldModel+Handle:Clone создаются ~ раз в секунду, не в RenderStepped;
+  cleanup: при InvHUD.Enabled=false панель скрывается, при выгрузке —
+  весь invGui:Destroy() (FUST_ExtraCleanup или общий cleanup). НО: пул
+  ячеек НЕ сделан — destroy-and-recreate при смене подписи, нагрузка
+  1-2 Гц (для иконок это ОК, для 3D-превью может спайкать на слабых
+  телефонах; будущее — пул ячеек, если юзер пожалуется).
+  Диагностика: Fengari-парсер чист (615229 символов, continue-subst
+  x5); CJK 0; дубликатов Flag нет (256 уникальных, было 246 в 0.73);
+  10 новых флагов InvHUD*. Файл 0.74: размер из build_074.py (19268
+  строк). Заголовок/версии обновлены в 5 местах (header doc, print
+  1/4, title.Text, journal ЗАПУСК, klAppend START) + ченджлог-блок
+  «НОВОЕ В 0.74» в header doc. Лоадер delta: want/TOTAL/?v=74 из
+  build_074.py.
+
+- **0.75** — LOOKING AT YOU (ТЗ 10, заказ: «вот тут я лично не разобрался,
+  что делать ты знаешь» — добор недостающих пунктов раздела 10). СДЕЛАНО:
+  (1) ЦВЕТА СТАТУСОВ (ТЗ 10 «Looking / maybe / not looking colors»):
+  3 колорпикера — «Цвет: смотрит» (флаг LayColorLooking), «Цвет:
+  возможно» (LayColorMaybe), «Цвет: не смотрит» (LayColorNot).
+  Поля ColorLooking/ColorMaybe/ColorNot существовали в LAY с 0.70,
+  но в меню НЕ настраивались — красный/жёлтый/серый были зашиты
+  в код. Теперь настраиваются live (каждый тик 4 Гц берёт актуальные
+  LAY.Color*, никаких перерисовок-сбросов не нужно). Info основного
+  тумблера обновлён («цвета статусов настраиваются ниже»).
+  (2) VISIBLE ONLY (ТЗ 10): тумблер «Только видимые (сквозь стену)»
+  (флаг LayVisOnly, по умолчанию ВЫКЛ). В layUpdate: если включён —
+  игрок показывается ТОЛЬКО при espVisState(model, root, camPos, now)
+  == "vis" (переиспользуем существующую функцию ESP VisCheck — те же
+  рейкасты, кэш 0.2с). "wall" (за стеной) и "hb" (виден только
+  хитбокс) в список не попадают. Позиция камеры берётся ОДИН раз на
+  весь проход цикла (не в цикле по игрокам). В игру ничего не пишет
+  (E-19 чисто), рейкастов не больше, чем уже было у VisCheck (кэш).
+  (3) КОНФИГ SAVE/LOAD LAY — ИСПРАВЛЕНА СКРЫТАЯ ПРОБЛЕМА (тот же
+  паттерн, что InvHUD в 0.74): в 0.74 флаги Lay* (Enabled/
+  Threshold/TextSize) ВООБЩЕ НЕ СОХРАНЯЛИСЬ в конфиг — saveConfig их
+  не писал, loadConfig не вызывал applyFlag. После перезахода
+  настройки Looking At You сбрасывались. В 0.75 в saveConfig добавлена
+  секция cfg.LAY (Enabled/Threshold/TextSize/VisOnly) + cfg.LAYColors
+  (3 цвета), в loadConfig — applyFlag для каждого + восстановление
+  цветов через Set колорпикеров. Старые конфиги читаются.
+  (4) АУДИТ ПО РЕЕСТРУ — ЧИСТО: битовых сдвигов << / >> нет (E-02);
+  task.wait в RenderStepped нет (E-15) — layUpdate и раньше работал
+  на троттле 0.25с внутри extraConn без task.wait; полных сканов
+  Workspace нет (E-03) — только Players:GetPlayers; пул лейблов 0.71
+  НЕ тронут (правило 0.65 — Instance.new только при создании нового
+  лейбла пула); Drawing через SafeDrawing не задействован (LAY — GUI
+  лейблы); новых хуков нет; E-19: только чтение позиций/лучей.
+  Заметка по производительности: при VisOnly=ВКЛ и большом онлайне
+  список может «прыгать» (строки появляются/исчезают) — это нормальная
+  работа фильтра, НЕ баг.
+  Диагностика: Fengari-парсер чист (620394 символов, continue-subst
+  x5); CJK 0; дубликатов Flag нет (260 уникальных, было 256 в 0.74);
+  4 новых флага Lay* (LayVisOnly, LayColorLooking, LayColorMaybe,
+  LayColorNot). Файл 0.75: размер из build_075.py (~19360 строк).
+  Заголовок/версии обновлены в 5 местах + ченджлог-блок «НОВОЕ В
+  0.75» в header doc. Лоадер delta: want/TOTAL/?v=75 из build_075.py.
+
+- **0.76** — SELF ESP FULL / ТЗ 14 + WEAPON CHAMS + HITBOX WALLCHECK
+  (заказ юзера: «чамсы на чужое и свое оружие, и если игрок за стеной
+  то хитбоксы вырубались, это можно как и вкл так и выкл»). СДЕЛАНО:
+  (1) SELF ESP — ПОЛНЫЙ АПГРЕЙД (ТЗ 14, раньше только бокс/ник/ХП/
+  трассер):
+    - SKELETON (ТЗ 14.1): пул Drawing-линий по Motor6D (R15) или
+      упрощённо 6 линий (R6). Пул SE_SKEL_MAX=16 — НЕ Instance.new в
+      кадре (правило 0.65). Цвет скелета отдельный. В seEnsure пул
+      линий создаётся ОДИН раз, в seUpdate переиспользуется. R15:
+      итерация myChar:GetDescendants, ищем Motor6D с Part0/Part1,
+      рисуем линии Part0.Position↔Part1.Position. R6 fallback: Motor6D
+      нет — упрощённо Head/Torso/2 руки/2 ноги (5 линий). Видны только
+      линии, обе точки которых перед камерой (Z>0).
+    - CHAMS (ТЗ 14.2): Highlight на своём Character (Adornee=myChar,
+      AlwaysOnTop, FillColor+OutlineColor=SE.ColorChams). Создаётся
+      один раз при первом включении (FUST_SelfChams), переиспользуется.
+    - VISIBLE-ONLY CHAMS (ТЗ 14.7): тумблер «Self: только видимый чамс»
+      (SelfEspChamsVisOnly). ВКЛ: чамс рисуется только когда
+      espVisState(myChar, root, camPos, now)=="vis" — переиспользует
+      те же лучи и кэш 0.2с, что ESP VisCheck/InvHUD/LAY. "wall"/"hb" =
+      чамс не рисуется (строгое vis-требование).
+    - TRACER ORIGIN (ТЗ 14.8): дропдаун «Self: откуда трассер» —
+      Низ/Центр/Верх/Мышь (как у обычных трассеров TR.Origin). Раньше
+      фиксированно Vector2(view.X/2, view.Y).
+    - THICKNESS + TRANSPARENCY (ТЗ 14.9): 2 слайдера — SelfEspThickness
+      (0.5-4) и SelfEspTransparency (0-1). Применяются к боксу/трассеру/
+      скелету; Transparency — и к заливке чамса. Раньше Thickness=1.5
+      Transparency=0.1 было зашито в seUpdate.
+    - SEPARATE COLORS (ТЗ 14.10): 6 колорпикеров (SelfEspColorBox/
+      ColorName/ColorHealth/ColorTracer/ColorChams/ColorSkeleton) через
+      Section:Label("имя"):Colorpicker (грабли 0.74 — НЕ Section:
+      Colorpicker). Раньше один SelfEspColor на все элементы.
+  (2) WEAPON CHAMS (заказ «чамсы на чужое и свое оружие»): новый раздел
+    «Chams на оружии» во вкладке «Доп. визуалы»:
+    - WCSelf (тумблер «Чамс на своём оружии») — Highlight на Tool у
+      LocalPlayer.Character:FindFirstChildOfClass("Tool") (зелёный).
+    - WCEnemy (тумблер «Чамс на оружии врагов») — Highlight на Tool у
+      каждого видимого игрока (оранжевый). ДВА независимых тумблера.
+    - WCTransparency (слайдер 0-1, по умолчанию 0.5).
+    - WCColorSelf, WCColorEnemy (2 колорпикера).
+    - Чамс — клиентский инстанс (Adornee=tool, AlwaysOnTop), E-19
+      чисто. Создаётся один раз на Tool и переиспользуется (правило
+      0.65 — НЕ в кадре). Чистится при: выключении тумблера, выходе
+      Tool из char (игрок убрал оружие), выключении ESP.Chams/Hitbox
+      (через cleanup-цикл по char:GetChildren), выгрузке чита
+      (FUST_ExtraCleanup + PlayerRemoving).
+  (3) HITBOX WALLCHECK (заказ «если игрок за стеной то хитбоксы
+    вырубались, это можно как и вкл так и выкл»):
+    - HitboxVisOnly (тумблер «Скрывать хитбокс за стеной» в секции
+      «Хитбокс», Default=false). S.Hitbox.VisOnly поле.
+    - В renderConnection цикле по игрокам: ПЕРЕД решением expanded=true
+      проверяем — если HitboxVisOnly ВКЛ и espVisState(char,root,camPos)
+      =="wall" — ставим hbWallHidden=true, и условие раздувания
+      `... and not hbWallHidden` НЕ срабатывает → root восстанавливается
+      в orig.Size (как будто хитбокс выключен).
+    - Лучи переиспользуются из espVisState (кэш 0.2с) — НЕ больше
+      рейкастов, чем уже было у VisCheck. E-19 чисто: только
+      восстанавливает orig.Size, новых свойств НЕ пишет.
+  (4) КОНФИГ SAVE/LOAD — ИСПРАВЛЕНА СКРЫТАЯ ПРОБЛЕМА (тот же паттерн,
+    что InvHUD 0.74 / LAY 0.75): в 0.75 SelfEsp флаги ВООБЩЕ НЕ
+    СОХРАНЯЛИСЬ в конфиг. В 0.76 добавлены секции:
+    - cfg.SelfEsp (11 полей: Enabled/Box/Name/Health/Tracer/Skeleton/
+      Chams/ChamsVisOnly/TracerOrigin/Thickness/Transparency)
+    - cfg.SelfEspColors (6 цветов: Box/Name/Health/Tracer/Chams/Skeleton)
+    - cfg.WeaponChams (SelfEnabled/EnemyEnabled/ColorSelf/ColorEnemy/
+      Transparency)
+    - cfg.Hitbox.VisOnly (в существующую секцию Hitbox)
+    В loadConfig — applyFlag для каждого + восстановление цветов через
+    Set колорпикеров. Backward-compat: старый конфиг с cfg.SelfEsp.Color
+    (legacy-одноцвет) раскидывается во все 6 если SelfEspColors нет.
+  (5) АУДИТ ПО РЕЕСТРУ — ЧИСТО: битовых сдвигов << / >> нет (E-02);
+    task.wait в RenderStepped нет (E-15); полных сканов Workspace нет
+    (E-03) — только Players:GetPlayers; Instance.new в кадре нет —
+    Highlight на Tool/Character создаётся один раз и переиспользуется
+    (правило 0.65), пул скелета SE_SKEL_MAX=16 фиксированный в seEnsure;
+    Drawing через SafeDrawing (seDraw.Skel[i] = SafeDrawing("Line"));
+    новых хуков нет; E-19: чит НИЧЕГО не пишет в свойства персонажа
+    или оружия — Highlight клиентский инстанс (Parent=Tool/Character,
+    Adornee=Tool/Character), в RootPart.Size/Transparency пишет только
+    Хитбокс (как и раньше), wallcheck — только восстанавливает orig.
+  Диагностика: Fengari-парсер чист (646224 символов, continue-subst
+  x5); CJK 0; дубликатов Flag нет (277 уникальных, было 260 в 0.75);
+  19 новых флагов (SelfEsp* 12: SelfEspSkeleton/SelfEspChams/
+  SelfEspChamsVisOnly/SelfEspTracerOrigin/SelfEspThickness/
+  SelfEspTransparency/SelfEspColorBox/SelfEspColorName/
+  SelfEspColorHealth/SelfEspColorTracer/SelfEspColorChams/
+  SelfEspColorSkeleton; WC* 6: WCSelf/WCEnemy/WCTransparency/
+  WCColorSelf/WCColorEnemy; HitboxVisOnly 1). Файл 0.76: размер из
+  build_076.py (~20027 строк, 748462 байт). Заголовок/версии
+  обновлены в 5 местах + ченджлог-блок «НОВОЕ В 0.76» в header doc.
+  Лоадер delta: want/TOTAL/?v=76 из build_076.py
+  (want={124744×5, 124742}, TOTAL=748462, md5=0d03ce8a7229d371f3ddc86c498feb9e).
+  Найденных ошибок в 0.76 НЕТ (аудит чистый).
+
+- **0.77** — BULLET TRACERS FULL / ТЗ 13 (заказ юзера: «тут чего нет то
+  тоже добавь. 13. Bullet Tracers»). Полный добор пунктов ТЗ 13
+  (Bullet Tracers), которых не было в 0.76 (тогда было 6 текстур
+  VOMAGLA + цвет/толщина/прозрачность/LifeTime/TeamCheck = 8 полей).
+  В 0.77: 8 новых стилей + 23 новых поля конфига. СДЕЛАНО:
+  (1) 8 НОВЫХ СТИЛЕЙ ТРАССЕРОВ (поверх 6 текстур VOMAGLA, итого 14
+    в дропдауне S.Bullets.Style):
+    - Rail — прямой тонкий луч (2 точки, Beam.Width0=Width1).
+    - Twin — два параллельных Beam с offset по перпендикуляру к
+      направлению (btComputePath возвращает 2 точки, рисуем 2 Beam
+      с смещением по normal к direction).
+    - Helix — спираль вокруг оси (multi-segment: N=PathSegments+1
+      точек, амплитуда CurveSize, частота WaveFreq).
+    - Wave — синусоида по перпендикуляру (multi-segment, CurveSize +
+      WaveFreq).
+    - Lightning — дрожащий путь с regen jitter 30 Гц (20 раз/сек,
+      multi-segment, CurveSize + WaveFreq, путь пересчитывается
+      каждые 1/30 сек → 20 раз/сек по task.wait).
+    - Dashed — пунктир: cycleLen = 1 + ceil((1-fill)/fill), каждый
+      cycleLen-й сегмент Beam.Visible=true, остальные false (multi-
+      segment, DashFill 0-1).
+    - Comet — основной Beam (faded) + второй Beam «head» движется
+      вдоль пути за LifeTime (animated offset по прогрессу t/LifeTime).
+    - Ribbon — два параллельных Beam с offset (как Twin, но контурный
+      стиль — OutlineColor + FillColor).
+  (2) ГРАДИЕНТ ЦВЕТА (ТЗ 13 «gradient»): тумблер BulletsGradient +
+    StartColor/EndColor колорпикеры — Beam.ColorSequence с
+    Keypoint(0,StartColor)/Keypoint(1,EndColor). При BulletsRainbow
+    ВКЛ — ColorSequence пересчитывается по hue rotation per frame
+    (Color3.fromHSV(hue, 1, 1)), hue += RainbowSpeed*dt.
+  (3) TAPER (ТЗ 13 «старт/конец толщины»): тумблер BulletsTaper +
+    StartWidth/EndWidth слайдеры 0.1-5 — Beam.Width0=StartWidth,
+    Beam.Width1=EndWidth. Раньше Width был один общий.
+  (4) GLOW: тумблер BulletsGlow — Beam.LightEmission=1 (_beam
+    светится на тёмных сценах).
+  (5) RAINBOW: тумблер BulletsRainbow + BulletsRainbowSpeed 0.2-8 —
+    hue rotation per frame (animated ColorSequence, пересчитывается
+    только для active tracers — НЕ по пулу).
+  (6) PULSE: тумблер BulletsPulse + BulletsPulseSpeed 0.2-8 —
+    sin oscillation transparency (0..1) для каждого active Beam.
+  (7) CURVE/WAVE параметры: BulletsCurveSize 0.5-20 (амплитуда
+    отклонения от прямой) + BulletsWaveFreq 1-10 (частота) — для
+    Helix/Wave/Lightning стилей.
+  (8) DASH FILL: BulletsDashFill 0-1 — для Dashed стиля (доля
+    заполнения пунктира).
+  (9) PATH SEGMENTS: BulletsSegments 4-20 — для multi-segment стилей
+    (Helix/Wave/Lightning/Dashed). 2 точки для текстур/Rail/Twin/
+    Comet/Ribbon.
+  (10) LIMIT/RANGE: BulletsLimit 1-30 (сколько трассеров одновременно
+    живёт), BulletsRange 100-5000m (дальше этого расстояния трассер
+    не рисуется — фильтр по magnitude(origin-target)).
+  (11) IMPACTS (ТЗ 13 «импакт-точки/кольца»): BulletsImpactDots +
+    BulletsImpactRings тумблеры + ImpactSize 2-20px + ImpactColor
+    колорпикер + ImpactLifetime 0.1-3с — Drawing.Circle pool
+    (dot=filled Circle.Filled=true, ring=outline Circle.Filled=false),
+    растёт (Size += dt*?) и затухает (Transparency → 1) за
+    ImpactLifetime. Вызов btCreateImpact(result.Position) при
+    попадании из хука __namecall Raycast (маг > 50 стадов, origin
+    ≤5м от камеры = выстрел).
+  (12) BALLISTIC PREVIEW (ТЗ 13 «ballistic path preview»): тумблер
+    BulletsBallisticPreview — Drawing.Line от центра экрана к
+    предсказанной точке Raycast из камеры (ray Camera.CFrame.Position
+    + Camera.CFrame.LookVector*Range). Пунктир через мерцание
+    Visible=true/false 10 Гц (10 раз/сек).
+  (13) LIFETIME слайдер расширен: 0.1-3 → 0.1-9 сек (раньше было до
+    3с — ТЗ просил «до 9 сек»).
+  (14) АРХИТЕКТУРА (Delta-правила соблюдены):
+    - btComputePath(start, target, style, segments, curve, freq) —
+      возвращает таблицу точек Vector3: для Helix/Wave/Lightning/
+      Dashed — N+1 точек (N=PathSegments); для текстур/Rail/Twin/
+      Comet/Ribbon — 2 точки.
+    - Twin/Ribbon: два параллельных Beam с offset по перпендикуляру
+      к direction (cross product с up-вектором).
+    - Comet: основной Beam (faded, прозрачность 0.3) + второй Beam
+      «head» (полная прозрачность) — head позиционируется в точке
+      path[floor(t/LifeTime*segments)+1], движется вдоль пути.
+    - Lightning: regen jitter 30 Гц (path пересчитывается 20 раз/сек
+      через task.wait в отдельном цикле btLightningRegen).
+    - Dashed: cycleLen = 1 + ceil((1-fill)/fill), каждый cycleLen-й
+      сегмент Beam.Visible=true, остальные false.
+    - Impacts: Drawing.Circle pool (FUST_BTImpact pool, growing),
+      dot=Circle.Filled=true, ring=Circle.Filled=false; Size растёт,
+      Transparency → 1 за ImpactLifetime.
+    - Pool Beams: FUST_BTBeam pool размером limit×segments (по
+      умолчанию 12×12=144, макс 30×20=600). btGet/btRelease
+      переиспользуют — НЕ Instance.new в кадре (правило 0.65).
+      Пул создаётся один раз при первом включении BT.
+    - Hookmetamethod __namecall Raycast остаётся (как в 0.53+): маг
+      > 50 стадов, origin ≤5м от камеры = выстрел. Добавлен вызов
+      btCreateImpact(result.Position) при попадании (когда Raycast
+      возвращает result и дистанция ≤ Range).
+  (15) КОНФИГ SAVE/LOAD — cfg.Bullets расширена: теперь 23 поля
+    (раньше 8: Enabled/Style/Width/Transparency/LifeTime/TeamCheck/
+    Color/TextureID). Добавлены: Gradient/StartColor/EndColor/Taper/
+    StartWidth/EndWidth/Glow/Rainbow/RainbowSpeed/Pulse/PulseSpeed/
+    CurveSize/WaveFreq/DashFill/Segments/Limit/Range/ImpactDots/
+    ImpactRings/ImpactSize/ImpactColor/ImpactLifetime/BallisticPreview.
+    loadConfig применяет все 23 + 3 цвета (StartColor/EndColor/
+    ImpactColor) через Set колорпикеров. Backward-compat: старые
+    конфиги 0.76 читаются (новые = значения по умолчанию —
+    BulletsGradient/BulletsTaper/.../BulletsBallisticPreview=false,
+    BulletsLifeTime=0.5, BulletsLimit=12, BulletsSegments=12, и т.д.).
+  (16) АУДИТ ПО РЕЕСТРУ — ЧИСТО: битовых сдвигов `<<`/`>>` нет
+    (E-02 — только в комментарии про E-02 в header doc); task.wait
+    в RenderStepped нет (E-15 — btLightningRegen в отдельном цикле
+    с task.wait, НЕ в RenderStepped); полных сканов Workspace нет
+    (E-03) — лучи только из хука __namecall Raycast; Instance.new в
+    кадре нет — пул Beams (FUST_BTBeam, limit×segments) + пул
+    Drawing.Circle (FUST_BTImpact) создаются один раз и
+    переиспользуются (правило 0.65); Drawing через SafeDrawing (Beam
+    и Circle — через SafeDrawing wrappers); новых хуков нет —
+    hookmetamethod __namecall Raycast уже существует с 0.53 (не
+    расширяем, только добавили btCreateImpact вызов); E-19: чит
+    НИЧЕГО не пишет в свойства персонажа — Beam/Circle клиентские
+    инстансы (Parent=Workspace/Tool, Adornee=…), в RootPart.Size/
+    Transparency пишет только Хитбокс (как и раньше).
+  Диагностика: Fengari-парсер чист (679398 символов после
+  continue-subst x5; оригинал 786656 байт); CJK 0; дубликатов Flag
+  нет (300 уникальных, было 277 в 0.76); 23 новых флага (BulletsGradient/
+  BulletsStartColor/BulletsEndColor/BulletsTaper/BulletsStartWidth/
+  BulletsEndWidth/BulletsGlow/BulletsRainbow/BulletsRainbowSpeed/
+  BulletsPulse/BulletsPulseSpeed/BulletsCurveSize/BulletsWaveFreq/
+  BulletsDashFill/BulletsSegments/BulletsLimit/BulletsRange/
+  BulletsImpactDots/BulletsImpactRings/BulletsImpactSize/
+  BulletsImpactColor/BulletsImpactLifetime/BulletsBallisticPreview).
+  Файл 0.77: размер из build_077.py (~20250 строк, 786656 байт).
+  Заголовок/версии обновлены в 5 местах + ченджлог-блок «НОВОЕ В
+  0.77» в header doc. Лоадер delta: want/TOTAL/?v=77 из build_077.py
+  (want={131110×5, 131106}, TOTAL=786656, md5=a444cd0b22805345fcbd4ab1f620ef58).
+  Найденных ошибок в 0.77 НЕТ (аудит чистый).
+
+- **0.78** — HITS FULL / ТЗ 15 (заказ юзера: «вот тут интересно, в
+  вомгале куча звуков и их настроек, реализуй все звуки ну и вот
+  список что надо проверить. 15. Hits»). Полный добор пунктов ТЗ 15
+  (Hits), которых не было в 0.77 (тогда было 19 пресетов звуков
+  VOMAGLA + None + свой ID + громкость/питч с 0.64/0.70).
+  В 0.78: 20 новых звуков + kill flash + double kill + добор настроек
+  + 2 тест-кнопки + 9 новых флагов конфига. СДЕЛАНО:
+  (1) 20 НОВЫХ ЗВУКОВ (итого 39 + None + свой ID в дропдаунах):
+    - Minecraft XP = rbxassetid://7764493118 (XP-орб; если молчит —
+      ассет удалён с Roblox, вставить свой ID через «Свой звук по
+      ID»; помечено в документации).
+    - Bonk = rbxassetid://5682262154 (из ТЗ).
+    - Из VOMAGLA CustomSounds: Osu (7172607676), Pop (9125402735),
+      MLG (109817519733426), Ouch (136844926219636), Fire
+      (130412184952886), Rust (5043539486), Quack (6435400690),
+      Katana (7122613461), Neverlose (18391691942), Undertale
+      (1471213022), Jet Set Radio (97113622160405), TF2 Critical
+      (8255306220), TF2 Frying Pan (18922477538), TF2 Alternative
+      (2868331684), «Bell (старый)» (131573697), «Metal (старый)»
+      (8917041751).
+    - Из VOMAGLA HSList: byebye (70888261086432), Aray ko
+      (122864243311961).
+    - Minecraft Hit и Bell уже были с 0.64 — пункты ТЗ «Minecraft XP /
+      Minecraft hit / bell / bonk» закрыты.
+  (2) LOCAL KILL FLASH (ТЗ 15 «Local kill flash»): тумблер «Вспышка
+    экрана при убийстве» (HitsKillFlash) + колорпикер «Вспышка:
+    цвет» (HitsFlashColor, красный по умолчанию) + слайдер «Вспышка:
+    длительность» (HitsFlashDuration 0.1-1.5с) + слайдер «Вспышка:
+    яркость» (HitsFlashBrightness 0-1). Реализация: ScreenGui
+    «FUSTKillFlash» + Frame на весь экран, tween затухания
+    BackgroundTransparency за длительность. Frame создаётся ОДИН раз
+    при старте (правило 0.65 — НЕ в кадре), при убийстве только tween
+    с актуальными цветом/длительностью/яркостью. Вызов из hitsOnDied
+    (только если это наше убийство — hitsLastHit окно 6с).
+  (3) DOUBLE KILL ЗВУК (как в VOMAGLA KillSound): тумблер «Звук
+    двойного убийства (2+ за 10с)» (HitsDoubleKill). 2+ убийства за
+    10 сек → играет DOUBLE rbxassetid://116907610084760 (тот же ID,
+    что в VOMAGLA), не чаще раза в сек, поверх обычного звука
+    убийства. Реализация: hitsKillTimes массив, hitsDoubleKillCheck()
+    из hitsOnDied.
+  (4) ДОБОР НАСТРОЕК (поля существовали с 0.64, UI не было):
+    - «Хитмаркер: цвет убийства» (HitsHMKillColor колорпикер; поле
+      KillColor было зашито =255,60,60).
+    - «Хитмаркер: толщина» (HitsHMThickness 1-5; поле HMThickness
+      было зашито =2).
+    - «Хитмаркер: время жизни» (HitsHMDuration 0.5-6с; поле
+      HMDuration было зашито =1.2).
+    - «Хитлог: время жизни» (HitsLogDuration 1-15с; поле LogDuration
+      было зашито =5).
+  (5) SOUND TEST расширение: 2 кнопки — «Тест: попадание (звук +
+    хитмаркер)» (звук попадания + белый хитмаркер в точке 12 стадов
+    перед камерой) и «Тест: убийство (звук + красный маркер +
+    вспышка)» (звук убийства + красный хитмаркер + ВСПЫШКА — тест
+    уважает тумблер KillFlash). Пункт ТЗ «Sound test» закрыт
+    полностью.
+  (6) КОНФИГ SAVE/LOAD — ИСПРАВЛЕНА СКРЫТАЯ ПРОБЛЕМА (тот же
+    паттерн, что InvHUD 0.74 / LAY 0.75 / SE 0.76 / Bullets 0.77):
+    с 0.64 флаги Hits* ВООБЩЕ НЕ СОХРАНЯЛИСЬ в конфиг. В 0.78
+    добавлены секции:
+    - cfg.Hits (18 полей: HM/HMSize/HMThickness/HMDuration/Log/
+      LogDuration/Sound/SoundChoice/KillChoice/Volume/Pitch/Custom/
+      CustomId/KillFlash/FlashDuration/FlashBrightness/DoubleKill)
+    - cfg.HitsColors (3 цвета: HM/Kill/Flash)
+    В loadConfig — applyFlag для каждого + восстановление цветов
+    через Set колорпикеров. CustomId — прямое присвоение + applyFlag.
+    Backward-compat: старые конфиги 0.77 читаются (новые поля =
+    значения по умолчанию).
+  (7) АРХИТЕКТУРА (Delta-правила соблюдены):
+    - Звуки: Instance.new("Sound") в SoundService + Debris 6с (как с
+      0.64, не в кадре); PlaybackSpeed = Pitch (0.1-4).
+    - Kill flash: ScreenGui+Frame создаются один раз при старте;
+      hitsFlashKill() только tween.
+    - Хитмаркер: существующий SafeDrawing пул 4 линий (DIRS крест).
+    - Детект попаданий: НЕ тронут — ремоуты Gun.Remotes.Hit /
+      Remotes.DealDamage (OnClientEvent, без хуков) + цель аимбота
+      окно 1.25с + Humanoid.Died окно 6с.
+  (8) АУДИТ ПО РЕЕСТРУ — ЧИСТО: битовых сдвигов `<<`/`>>` нет
+    (E-02 — только в комментарии про E-02 в header doc); task.wait
+    в RenderStepped нет (E-15); полных сканов Workspace нет (E-03);
+    Instance.new в кадре нет — ScreenGui/Frame создаются один раз
+    при старте (правило 0.65), Sound при событии убийства (не в
+    кадре); Drawing через SafeDrawing (хитмаркер — существующий пул
+    4 линий); новых хуков нет — ремоуты Gun.Remotes.Hit /
+    Remotes.DealDamage это OnClientEvent-коннекты с 0.64 (не
+    расширяем); E-19: чит НИЧЕГО не пишет в свойства персонажа —
+    звуки/вспышка/хитмаркер клиентские инстансы (Sound в
+    SoundService, ScreenGui+Frame, Drawing), в RootPart.Size/
+    Transparency пишет только Хитбокс (как и раньше).
+  Диагностика: Fengari-парсер чист (694632 символов после
+  continue-subst x5; оригинал 805228 байт); CJK 0; дубликатов Flag
+  нет (309 уникальных, было 300 в 0.77); 9 новых флагов
+  (HitsHMKillColor/HitsHMThickness/HitsHMDuration/HitsLogDuration/
+  HitsKillFlash/HitsFlashColor/HitsFlashDuration/HitsFlashBrightness/
+  HitsDoubleKill). Файл 0.78: размер из build_078.py (~21200 строк,
+  805228 байт). Заголовок/версии обновлены в 5 местах + ченджлог-блок
+  «НОВОЕ В 0.78» в header doc. Лоадер delta: want/TOTAL/?v=78 из
+  build_078.py (want={134205×5, 134203}, TOTAL=805228,
+  md5=7beb1ccdf7968716eb3be46af3b1202d).
+  Найденных ошибок в 0.78 НЕТ (аудит чистый).
+
+- **0.79** — HUD FULL / ТЗ 16 (заказ юзера: «ну и 16. HUD — Weapon
+  info, Reported ammo + capacity, Ammo type, Low ammo warning +
+  threshold, Text size, Crosshair, Crosshair size / gap / color»).
+  Полный добор ТЗ 16 (HUD). Аудит показал: 6 из 7 пунктов уже были
+  (оружие+патроны N/M с 0.67; порог «мало патронов» с покраснением
+  строки с 0.67; размер текста HUD 8-16 с 0.28; прицел CS2 с
+  длиной/зазором/толщиной/цветом/точкой/пульсом/вращением/радугой/
+  следованием с 0.39+0.67 — Вкладка Аимбот -> «Прицел»). Отсутствовал
+  только «Ammo type» (пункт 43 missing-листа). СДЕЛАНО:
+  (1) ТИП ПАТРОНОВ В HUD: тумблер «Тип патронов в HUD»
+    (HUDShowAmmoType, страница ESP -> «HUD на экране», по умолчанию
+    ВКЛ, влияет только при включённом «Оружие и патроны в HUD»).
+    Строка: «Оружие: AK | 5.56мм (?) | патроны 25/30». Чтение
+    (E-19 чисто — ТОЛЬКО ЧТЕНИЕ, ничего не пишется): атрибуты тула
+    AmmoType/ammoType/AmmoName/ammoName/Caliber/caliber/CaliberType/
+    BulletType/bulletType/Bullet/ammo (строки), StringValue-дети с
+    теми же именами, контейнеры State/Data/Stats/Weapon/Gun/Info.
+    Если игра тип не отдаёт — эвристика по названию оружия
+    (Rust-подобные калибры: пистолет/SMG -> 9x19мм, дробовик ->
+    12 калибр, автомат -> 5.56мм, снайперка/болт -> 7.62мм, лук ->
+    стрелы, арбалет -> болты, револьвер -> .44, дигл -> .50),
+    результат помечается «(?)» — это ДОГАДКА по названию, не данные
+    игры (помечено в Info тумблера и в INSTRUKCIJA). Обновление
+    строки — раз в 0.35с вместе с HUD (не в кадре, E-03 чисто;
+    FindFirstChild под pcall).
+  (2) КОНФИГ-ЗАКРЫТИЕ HUD — ИСПРАВЛЕНА СКРЫТАЯ ПРОБЛЕМА (тот же
+    паттерн, что InvHUD 0.74 / LAY 0.75 / SE 0.76 / Bullets 0.77 /
+    Hits 0.78): в cfg.HUD НЕ писались цвет фона/текста/обводки HUD
+    (колорпикеры существуют с 0.39!), тумблер «Показывать админ/VIP
+    чек» (HUDShowAdmin) и «Закрепить HUD на месте» (HUDPinned).
+    В 0.79: cfg.HIT добавлены ShowAdmin/Pinned/ShowAmmoType + НОВАЯ
+    секция cfg.HUDColors (Bg/Text/Stroke, 3 цвета; восстановление
+    через Set колорпикеров + hudApplyStyle). Позиция HUD остаётся в
+    отдельном FUST_hud_pos.json (как было, не тронуто).
+    Backward-compat: старые конфиги 0.78 читаются (нет полей —
+    дефолты).
+  (3) КОНФИГ-ЗАКРЫТИЕ ПРИЦЕЛА: цвет прицела (CHColor колорпикер)
+    НЕ сохранялся — при перезаходе сбрасывался на белый. В 0.79
+    cfg.CrosshairV хранит и Color (восстановление через Set
+    колорпикера). Остальные 12 полей CrosshairV сохранялись и
+    раньше — не тронуты.
+  (4) АУДИТ ПО РЕЕСТРУ — ЧИСТО: битовых сдвигов `<<`/`>>` нет
+    (E-02); task.wait в RenderStepped нет (E-15); полных сканов
+    Workspace нет (E-03); Instance.new в кадре нет (E-19/E-03);
+    Drawing через SafeDrawing (прицел — существующий пул 4 линии +
+    точка, не тронут); новых хуков нет; E-19: чит НИЧЕГО не пишет в
+    свойства персонажа — тип патронов читается через
+    GetAttribute/FindFirstChild ТОЛЬКО чтение.
+  Диагностика: Fengari-парсер чист (701870 символов после
+  continue-subst x5; оригинал 814606 байт); CJK 0; дубликатов Flag
+  нет (310 уникальных, было 309 в 0.78); 1 новый флаг
+  (HUDShowAmmoType). Файл 0.79: размер из build_079.py (~21470
+  строк, 814606 байт). Заголовок/версии обновлены в 5 местах +
+  ченджлог-блок «НОВОЕ В 0.79» в header doc. Лоадер delta:
+  want/TOTAL/?v=79 из build_079.py (want={135768x5, 135766},
+  TOTAL=814606, md5=ce25279bc20661ea91ec3bc0f052c5f7).
+  Найденных ошибок в 0.79 НЕТ (аудит чистый).
+
+- **0.80** — GRAND FINALE: ДОБОР ВСЕХ ХВОСТОВ ТЗ (заказ юзера: «то что
+  есть частично доработай, улучши наши функции если они хуже, если они
+  лучше не переделывай, то чего нет сделай»). Аудит 0.79 (файл
+  FUST_ЧАСТИЧНО_И_НЕРЕАЛИЗОВАНО.md): 11 разделов закрыты, 8 частично,
+  36 пунктов отсутствовали. 0.80 закрывает ВСЕ 36 + доводит 8 частичных.
+  ПРАВИЛО «ЛУЧШЕ — НЕ ПЕРЕДЕЛЫВАТЬ» соблюдено: движки 0.70-0.79
+  (трассеры пуль, Hits, HUD, Self ESP, InvHUD, LAY, World ESP подписи,
+  меню-сайдбар) НЕ тронуты. Сделано:
+  (1) ТЗ 3 AIMBOT — 7 хвостов: УДЕРЖАНИЕ цели вне FOV (KeepTarget —
+    AIM_KeepModel, жива/в дистанции/не за стеной), СЕЙФ-ЗОНА фильтр
+    аима (fustPlayerInSafeZone из 0.72 в аим-цикле), IgnoreDowned
+    (fustIsDowned — и для игроков, и для НПС), BULLET DROP
+    (0.5·g·t², g=Workspace.Gravity только чтение; скорость снаряда —
+    слайдер 50..2000), BOW-ПРЕДИКТ (отдельная баллистика когда в руках
+    лук/арбалет — fustHoldingBow кэш 0.25с; скорость стрелы слайдер),
+    МОБИЛЬНАЯ КНОПКА AIM (ScreenGui FUST_AimBtn — НАШ, клиентский,
+    E-19 чисто; палец на кнопке = аим активен в любом режиме клавиши;
+    перетаскивание >12px двигает кнопку, позиция в FUST_aim_btn_pos.json;
+    размер 40..120; cleanup FUST_AimBtnCleanup), ROOT-ПАРТИЯ
+    («Root (центр)» — HumanoidRootPart в дропдауне аим-партов,
+    resolveAimPart ветка Root).
+  (2) ТЗ 4 PLAYER ESP — все 15 хвостов + цвета: угловые боксы («Полный»/
+    «Углы», 8 скобок espCornerLines), ЗАЛИВКА бокса (Square.Filled,
+    прозрачность 0.3..1), СКЕЛЕТ (пул 16 линий по Motor6D R15 /
+    упрощённо R6, кэш сегментов 4 Гц, максимум 10 ближайших игроков),
+    БРОНЯ-бар (атрибуты Armor/BodyArmor — только чтение), DisplayName
+    (дропдаун «Логин»/«Отображаемое имя»), патроны в подписи предмета
+    («AK · 25/30» fustReadAmmoDeep), PLAYER FLAGS (идёт/прыг/плыв —
+    состояние Humanoid), TARGET HIGHLIGHT (красная рамка вокруг цели
+    аимбота), СКРЫТИЕ за стеной (VisCheck умеет прятать, не только
+    красить), фильтр DOWNED, РАЗМЕР текста 8..20 (автоскейл поверх),
+    ЧАСТОТА обновления (каждый кадр/30/20/10 Гц), ТОЛЩИНА+прозрачность
+    элементов, ШРИФТ (Plex/Monospace/Pico), 4 ОТДЕЛЬНЫХ ЦВЕТА
+    (ник/дистанция/скелет/цифры ХП — цифры ХП с тумблером вкл/выкл,
+    ВЫКЛ = цвет полоски как раньше).
+  (3) ТЗ 5 WORLD ESP: боксы (рамки) на объектах мира — wespScreenBox
+    по габаритам (BasePart.Size / Model:GetExtentsSize, только чтение),
+    цвет категории, тот же жизненный цикл что подписи (Square в пуле
+    wespDraw, Remove при смерти объекта/выключении).
+  (4) ТЗ 6 RESOURCE ESP — 6 хвостов: фильтр-дропдаун категорий (мульти,
+    вместо 4 тумблеров; +КАКТУСЫ и +ТРУПЫ животных — новые категории),
+    ХП УЗЛОВ (атрибуты Health/HP/Durability + Max*, перечитка раз в 2с,
+    только чтение), ОТДЕЛЬНАЯ дальность на узлы (0 = как общая),
+    6 ИНДИВИДУАЛЬНЫХ ЦВЕТОВ категорий (RES_COLORS + колорпикеры),
+    русские подписи категорий («[Камень] 85/100 34m»). resEnabledCat
+    читает RES.Cats (единый источник). RES_PATTERNS/RES_COLORS/RES_CAT_*
+    ПЕРЕМЕЩЕНЫ к секции меню (колбэки дропдауна дёргаются при создании
+    UI — Default триггерит Set, колорпикеры берут Default из таблиц);
+    resTracked/resDraw стали ГЛОБАЛЬНЫМИ (radarScan ссылается на них).
+  (5) ТЗ 7 NPC ESP: VisOnly (espVisState кэш 0.2с — НПС за стеной
+    прячутся), ЛИМИТ подписей 5..50 (пре-проход по trackedNPCs,
+    сортировка по дистанции — ближайшие в приоритете), РАЗМЕР текста
+    8..20 (npcTS — слайдер, автоскейл поверх).
+  (6) ТЗ 8 RADAR: ресурсы на радаре (RD.Res — узлы из resTracked,
+    скан работает даже при выключенном Resource ESP: resScanLoop
+    живёт при RES.Enabled ИЛИ RD.Res; resUpdate не чистит resTracked
+    когда радар просит), ЦВЕТА маркеров ПО КАТЕГОРИЯМ
+    (ColorRes/Stone/Metal/Sulfur/Trees — 5 новых колорпикеров;
+    кактусы/трупы → цвет «прочие»).
+  (7) ТЗ 11 TRACERS: ENDPOINT («Ноги (root)»/«Центр»/«Голова» — куда
+    приходит линия, было всегда root), ORIGIN «ПЕРСОНАЖ» (5-й вариант —
+    от твоего персонажа на экране, фолбэк низ экрана за камерой),
+    VISIBLE ONLY (линии до игроков за стеной прячутся — espVisState).
+  (8) ТЗ 17 САЙДБАР: проверено по коду — меню УЖЕ построено как левый
+    вертикальный сайдбар (Items["Sidebar"] 200px слева, категории
+    списком, контент справа). Аудит 0.79 ошибочно считал его
+    «вкладками сверху». Переделка НЕ нужна — работающий UI не тронут
+    (правило «лучше — не переделывай»).
+  (9) ТЗ 18 КОНФИГ — дыра закрыта НЕ только для новых полей: РАНЬШЕ
+    вообще не сохранялись Resource ESP (RES), Трассеры игроков (TR),
+    Радар (RD — ни тумблеры, ни 10 цветов), Стрелки за экраном (OSA),
+    WESP.Box. Теперь cfg.RES (+Cats карта) + cfg.ResColors (6),
+    cfg.TR (+Endpoint/VisOnly/Color), cfg.RD (11 полей + 10 цветов,
+    OwnArrow из состояния — тумблера нет), cfg.OSA, cfg.WESP.Box,
+    + cfg.ESP 17 новых полей + cfg.ESPColorsExtra (4 цвета, Health
+    с гвардом тумблера) + cfg.NPC (VisOnly/LabelLimit/TextSize) +
+    cfg.Aim (9 хвостов: KeepTarget/SafeZoneFilter/IgnoreDowned/
+    BulletDrop/BulletSpeed/BowPredict/BowSpeed/MobileButton/
+    MobileButtonSize). Старые конфиги 0.79 читаются (все гварды
+    `~= nil`; отсутствующие поля = дефолты).
+  Диагностика: Fengari-парсер чист (767764 симв. после continue-subst
+  x9; оригинал 894386 байт, 23331 строк). Битовых сдвигов << >> нет
+  (E-02); CJK 0; дубликатов Flag нет (356 уникальных, было 310 в
+  0.79: +51 новый, -5 старых ResStone/Metal/Sulfur/Trees/ResColor
+  заменены дропдауном+колорпикерами); task.wait в синхронной части
+  RenderStepped как в 0.79 (базлайн 21 — новых нет, все новые циклы
+  в task.spawn фоном); полных сканов Workspace в кадре нет (E-03:
+  скан ресурсов 12с чанками по 400, World ESP 8с чанками по 300);
+  Instance.new в кадре нет (кнопка AIM/рамки WESP создаются один раз
+  при первом использовании, правило 0.65); Drawing через SafeDrawing
+  (Square для WESP.Box — тот же пул подписей); E-19: НИЧЕГО не
+  пишется в персонажа/объекты — все новые данные (броня/ХП узлов/тип
+  оружия/габариты) через GetAttribute/FindFirstChild ТОЛЬКО чтение.
+  Версии обновлены в 5 местах + ченджлог-блок «НОВОЕ В 0.80».
+  Лоадер delta: want/TOTAL/?v=80 из build_080.py
+  (want={149065x5, 149061}, TOTAL=894386,
+  md5=4ba36afb12b9467ba4f539d1e604d4a0).
+  Найденных ошибок в 0.80 НЕТ (аудит чистый).

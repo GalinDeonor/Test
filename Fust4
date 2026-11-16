@@ -1,9 +1,287 @@
-ransparency = v
+ do
+local inst = furnitureList[i]
+if not inst.Parent or not inst:IsDescendantOf(Workspace) then
+furnitureListSet[inst] = nil
+table.remove(furnitureList, i)
+end
+end
+for _, tag in ipairs(FURNITURE_TAGS) do
+local okT, tagged = pcall(CollectionService.GetTagged, CollectionService, tag)
+if okT and type(tagged) == "table" then
+for _, inst in ipairs(tagged) do
+if inst.Parent and (inst:IsA("Model") or inst:IsA("BasePart")) then
+furnitureAdd(inst)
+end
+end
+end
+end
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local list = {}
+if myRoot then
+for _, inst in ipairs(furnitureList) do
+local okD, d = pcall(function()
+return (inst:GetPivot().Position - myRoot.Position).Magnitude
+end)
+if okD and d then
+table.insert(list, { inst = inst, d = d })
+end
+end
+table.sort(list, function(a, b)
+return a.d < b.d
+end)
+else
+for _, inst in ipairs(furnitureList) do
+table.insert(list, { inst = inst, d = 0 })
+end
+end
+local POOL_MAX = 20
+for i = 1, math.min(#list, POOL_MAX) do
+local inst = list[i].inst
+local h = furnitureChamsPool[i]
+if not h then
+local okH, created = pcall(function()
+local nh = Instance.new("Highlight")
+nh.Name = "PETUH_FurnitureChams"
+nh.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+nh.FillTransparency = FurnitureChams.Transparency
+nh.OutlineTransparency = 0
+nh.Parent = Workspace
+return nh
+end)
+if okH and created then
+h = created
+furnitureChamsPool[i] = created
+end
+end
+if h then
+pcall(function()
+h.Adornee = inst
+h.FillColor = FurnitureChams.Color
+h.OutlineColor = FurnitureChams.Color
+h.FillTransparency = FurnitureChams.Transparency
+h.Enabled = true
+end)
+if not h.Parent then
+-- игра сносит Highlight — чамсы мебели невозможны, глушим честно
+FurnitureChams.Enabled = false
+furniturePoolWanted = false
+if UIRegistry.FurnitureChams and UIRegistry.FurnitureChams.Set then
+pcall(function() UIRegistry.FurnitureChams:Set(false) end)
+end
+warn("[FUST] МЕБЕЛЬ: Highlight сносится игрой — чамсы мебели отключены")
+break
+end
+end
+end
+for i = math.min(#list, POOL_MAX) + 1, #furnitureChamsPool do
+pcall(function()
+furnitureChamsPool[i].Enabled = false
+furnitureChamsPool[i].Adornee = nil
+end)
+end
+furniturePoolWanted = true
+end
+task.spawn(function()
+while getgenv().FUST_SESSION == FUST_SESSION do
+pcall(furnitureChamsTick)
+task.wait(0.5)
+end
+end)
+FurnSection = EspPage:Section({ Name = "Мебель (чамсы)", Tab = "Лут", Side = 2 })
+UIRegistry.FurnitureChams = FurnSection:Toggle({
+Name = "Чамсы мебели",
+Flag = "FurnitureChams",
+Info = "Чамсы мебели: шкафы, ящики, локеры, стеллажи, комоды, кровати, двери. Пул из 20 Highlight'ов — подсвечены ближайшие. Скан идёт один раз при включении, новые объекты ловятся на лету.",
+Default = false,
+Callback = function(state)
+FurnitureChams.Enabled = state
+if state then
+furnitureScanChunked()
+else
+furniturePoolWanted = false
+for i = 1, #furnitureChamsPool do
+pcall(function()
+furnitureChamsPool[i].Enabled = false
+furnitureChamsPool[i].Adornee = nil
+end)
+end
+end
+journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.FurnitureChamsColor = UIRegistry.FurnitureChams:Colorpicker({
+Flag = "FurnitureChamsColor",
+Default = Color3.fromRGB(100, 200, 255),
+Callback = function(c) FurnitureChams.Color = c end
+})
+UIRegistry.FurnitureChamsTransparency = FurnSection:Slider({
+Name = "Прозрачность чамсов мебели",
+Flag = "FurnitureChamsTransparency",
+Info = "Плотность заливки мебели: 0 — плотная, 0.95 — еле заметная. Рекомендую 0.4.",
+Default = 0.4,
+Min = 0,
+Max = 0.95,
+Decimals = 0.05,
+Callback = function(v)
+FurnitureChams.Transparency = v
 end
 })
 FurnSection:Label("Шкафы/ящики/локеры/стеллажи/комоды/кровати/двери — пул из 20 Highlight'ов, подсвечены ближайшие. Возвращено из 0.45 по приказу.")
 end)
 -- /ЧАМСЫ МЕБЕЛИ ==============================================================
+-- ===== 0.73 WORLD ESP (ТЗ 5) — новая вкладка «World ESP» ===================
+uiStep("World ESP (ТЗ 5)", function()
+WespSection = EspPage:Section({ Name = "World ESP (предметы мира)", Tab = "World ESP", Side = 1 })
+UIRegistry.WESPEnabled = WespSection:Toggle({
+Name = "World ESP",
+Flag = "WESPEnabled",
+Info = "Подписи на предметах мира (ТЗ 5): выпавшие предметы, ткань/конопля, мешки/трупы, контейнеры, узлы руд, ящики, бочки, спальники. Скан фоновый чанками (кадр не встаёт), лимит подписей, плавность, свой цвет на категорию. Если включены старые разделы лута/Resource ESP — их объекты НЕ дублируются.",
+Default = false,
+Callback = function(state)
+WESP.Enabled = state
+if state then
+pcall(wespScanLoop) -- 0.73: фоновый чанковый скан, как Resource ESP
+else
+pcall(wespClear)
+end
+journal("WORLD ESP " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.WESPCats = WespSection:Dropdown({
+Name = "Категории",
+Items = WESP_CAT_ITEMS,
+Default = { "Выпавшие предметы", "Ткань/конопля", "Мешки/трупы", "Контейнеры",
+"Узлы руд", "Ящики", "Бочки", "Спальники" }, -- КОПИЯ: дропдаун мутирует Default
+Flag = "WESPCats",
+Multi = true,
+Info = "ТЗ: Category dropdown — выбери галочками, какие категории показывать. Смена применяется сразу (объекты уже в памяти), новые подхватятся сканом в течение 8 сек.",
+Callback = function(values)
+local sel = {}
+if type(values) == "table" then
+for vi = 1, #values do
+sel[values[vi]] = true
+end
+end
+for ci = 1, #WESP_CAT_KEYS do
+local key = WESP_CAT_KEYS[ci]
+WESP.Cats[key] = (sel[WESP_CAT_ITEMS[ci]] == true)
+end
+end
+})
+UIRegistry.WESPBox = WespSection:Toggle({ -- 0.80 ТЗ 5: бокс (рамка) на объектах мира
+Name = "Рамка вокруг объекта",
+Flag = "WESPBox",
+Info = "ТЗ 5 (0.80): бокс — рамка вокруг объекта мира, цвет — категории объекта. Габариты читаются из BasePart.Size / Model:GetExtentsSize (только чтение). Подпись остаётся как была.",
+Default = false,
+Callback = function(state)
+WESP.Box = state
+journal("WORLD ESP: РАМКИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.WESPName = WespSection:Toggle({
+Name = "Имя предмета в подписи",
+Flag = "WESPName",
+Default = true,
+Callback = function(state) WESP.Name = state end
+})
+UIRegistry.WESPDistance = WespSection:Toggle({
+Name = "Дистанция в подписи",
+Flag = "WESPDistance",
+Default = true,
+Callback = function(state) WESP.Distance = state end
+})
+UIRegistry.WESPTextSize = WespSection:Slider({
+Name = "Размер текста",
+Flag = "WESPTextSize",
+Default = 12,
+Min = 8,
+Max = 18,
+Decimals = 1,
+Info = "ТЗ: label size — размер подписей World ESP.",
+Callback = function(v) WESP.TextSize = v end
+})
+UIRegistry.WESPMaxLabels = WespSection:Slider({
+Name = "Лимит подписей",
+Flag = "WESPMaxLabels",
+Default = 50,
+Min = 10,
+Max = 200,
+Decimals = 5,
+Info = "ТЗ: max label count — рисуются БЛИЖАЙШИЕ предметы, список обновляется 4 раза в сек. Меньше 60 — выше FPS на телефоне.",
+Callback = function(v) WESP.MaxLabels = v end
+})
+UIRegistry.WESPRange = WespSection:Slider({
+Name = "Дальность",
+Flag = "WESPRange",
+Default = 400,
+Min = 50,
+Max = 2000,
+Decimals = 50,
+Suffix = "m",
+Info = "Радиус скана и отрисовки World ESP. Меньше — выше FPS.",
+Callback = function(v) WESP.Range = v end
+})
+UIRegistry.WESPSmooth = WespSection:Slider({
+Name = "Плавность подписей",
+Flag = "WESPSmooth",
+Default = 0.35,
+Min = 0.05,
+Max = 1,
+Decimals = 0.05,
+Info = "ТЗ: smoother label movement — подпись едет за предметом мягким лерпом: 1 = мгновенно (как раньше), 0.05 = очень плавно (запаздывание). 0.35 — норм.",
+Callback = function(v) WESP.Smooth = v end
+})
+-- ТЗ: category / custom colors — свой цвет на КАЖДУЮ категорию (лейбл
+-- с текстом категории + колорпикер справа, как в теме оформления)
+UIRegistry.WESPColorDropped = WespSection:Label("Цвет: выпавшие предметы"):Colorpicker({
+Flag = "WESPColorDropped",
+Default = WESP_COLORS.Dropped,
+Callback = function(c) WESP_COLORS.Dropped = c end
+})
+UIRegistry.WESPColorHemp = WespSection:Label("Цвет: ткань/конопля"):Colorpicker({
+Flag = "WESPColorHemp",
+Default = WESP_COLORS.Hemp,
+Callback = function(c) WESP_COLORS.Hemp = c end
+})
+UIRegistry.WESPColorBodyBag = WespSection:Label("Цвет: мешки/трупы"):Colorpicker({
+Flag = "WESPColorBodyBag",
+Default = WESP_COLORS.BodyBag,
+Callback = function(c) WESP_COLORS.BodyBag = c end
+})
+UIRegistry.WESPColorContainer = WespSection:Label("Цвет: контейнеры"):Colorpicker({
+Flag = "WESPColorContainer",
+Default = WESP_COLORS.Container,
+Callback = function(c) WESP_COLORS.Container = c end
+})
+UIRegistry.WESPColorNode = WespSection:Label("Цвет: узлы руд"):Colorpicker({
+Flag = "WESPColorNode",
+Default = WESP_COLORS.Node,
+Callback = function(c) WESP_COLORS.Node = c end
+})
+UIRegistry.WESPColorCrate = WespSection:Label("Цвет: ящики"):Colorpicker({
+Flag = "WESPColorCrate",
+Default = WESP_COLORS.Crate,
+Callback = function(c) WESP_COLORS.Crate = c end
+})
+UIRegistry.WESPColorBarrel = WespSection:Label("Цвет: бочки"):Colorpicker({
+Flag = "WESPColorBarrel",
+Default = WESP_COLORS.Barrel,
+Callback = function(c) WESP_COLORS.Barrel = c end
+})
+UIRegistry.WESPColorSleeping = WespSection:Label("Цвет: спальники"):Colorpicker({
+Flag = "WESPColorSleeping",
+Default = WESP_COLORS.Sleeping,
+Callback = function(c) WESP_COLORS.Sleeping = c end
+})
+WespSection:Label("Предметы ищутся по ИМЕНИ и тексту ProximityPrompt (hemp/barrel/crate/sleeping bag/труп и т.п.). Игра зовёт их иначе — напиши имя с карты, добавлю ключ.")
+WespHelpSection = EspPage:Section({ Name = "World ESP: справка", Tab = "World ESP", Side = 2 })
+WespHelpSection:Label("Анти-дубль: объекты старых разделов («Мешки с добычей», «Лут бочки/ящики», Resource ESP) второй раз НЕ рисуются.")
+WespHelpSection:Label("Производительность: скан — фоновый цикл чанками по 300 объектов с паузами (раз в 8 сек и только при включённом тумблере); в кадре только отрисовка.")
+WespHelpSection:Label("Подпись: «Категория · имя · дистанция» — имя и дистанцию можно выключить тумблерами, размер текста слайдером.")
+WespHelpSection:Label("В игру чит ничего не пишет (E-19): только Drawing-подписи на экране.")
+end)
+-- /WORLD ESP =================================================================
 uiStep("Боты и НПС — теперь внутри ESP", function()
 -- 0.54: страница «Боты и НПС» переехала ВНУТРЬ ESP (подвкладка «Боты и НПС»)
 BotEspSection = EspPage:Section({ Name = "ESP ботов", Tab = "Боты и НПС", Side = 1 })
@@ -139,6 +417,40 @@ Decimals = 50,
 Suffix = "m",
 Callback = function(Value)
 S.NPC.MaxDistance = Value
+end
+})
+UIRegistry.NPCVisOnly = BotEspSection:Toggle({ -- 0.80 ТЗ 7: только видимые
+Name = "Боты: только видимые",
+Flag = "NPCVisOnly",
+Info = "ТЗ: VisibleOnly — НПС за стеной прячутся целиком (wallcheck с кэшем 0.2с, как у ESP игроков).",
+Default = false,
+Callback = function(state)
+S.NPC.VisOnly = state
+journal("БОТЫ: ТОЛЬКО ВИДИМЫЕ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.NPCLabelLimit = BotEspSection:Slider({ -- 0.80 ТЗ 7: лимит подписей
+Name = "Боты: лимит подписей",
+Flag = "NPCLabelLimit",
+Info = "ТЗ: Max labels — сколько ботов рисуется одновременно (5..50). В приоритете БЛИЖАЙШИЕ — сортировка раз в кадр по trackedNPCs. Меньше — выше FPS.",
+Default = 25,
+Min = 5,
+Max = 50,
+Decimals = 1,
+Callback = function(Value)
+S.NPC.LabelLimit = Value
+end
+})
+UIRegistry.NPCTextSize = BotEspSection:Slider({ -- 0.80 ТЗ 7: размер текста
+Name = "Боты: размер текста",
+Flag = "NPCTextSize",
+Info = "ТЗ: Text size — базовый размер подписей НПС 8..20 (автоскейл по дистанции поверх, как у ESP игроков).",
+Default = 14,
+Min = 8,
+Max = 20,
+Decimals = 1,
+Callback = function(Value)
+S.NPC.TextSize = Value
 end
 })
 UIRegistry.NPCChams = BotEspSection:Toggle({
@@ -277,6 +589,20 @@ Callback = function(Value)
 S.Hitbox.Transparency = Value
 end
 })
+-- 0.76 HITBOX WALLCHECK (заказ: «если игрок за стеной то хитбоксы вырубались,
+-- это можно как и вкл так и выкл»). Переиспользует espVisState — кэш 0.2с,
+-- НЕ каждый кадр новый луч. E-19 чисто (только восстанавливает orig.Size).
+UIRegistry.HitboxVisOnly = HitboxSection:Toggle({
+Name = "Скрывать хитбокс за стеной",
+Flag = "HitboxVisOnly",
+Info = "ВКЛ = Hitbox Expander НЕ раздувает root игрокам за стеной (если между камерой и телом есть преграда — восстанавливается оригинальный размер, как будто хитбокс выключен). ВЫКЛ = хитбокс работает на всех в радиусе (как раньше). Лучи переиспользуются из ESP VisCheck (кэш 0.2с) — ничего нового в кадр не добавляется.",
+Default = false,
+Callback = function(state)
+S.Hitbox.VisOnly = state
+journal("ХИТБОКС WALLCHECK " .. (state and "ВКЛ (за стеной — оригинальный размер)" or "ВЫКЛ"))
+end
+})
+HitboxSection:Label("Wallcheck на хитбоксе: игрок за стеной НЕ получит увеличенный root — пули по нему идут как обычно (по обычному хитбоксу). Лучи те же, что у ESP VisCheck — кэш 0.2с, без новых расчётов в кадр.")
 FullBrightBackup = nil
 UIRegistry.ESPTeamCheck = VisFilterSection:Toggle({
 Name = "Не показывать тимейтов",
@@ -928,140 +1254,13 @@ journal("КНОПКА XRAY " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
 
--- 0.66: КНОПКА ЗАМОРОЗ НА ЭКРАНЕ — плавающая кнопка заморозки движения
--- (как кнопка XRAY): тап включает/выключает заморозку, тянется пальцем,
--- клэмпится в экран, при повороте возвращается (FUST_FloatKeep).
-fzQuickGui = nil
-function fzQuickSync()
-local btn = fzQuickGui and fzQuickGui:FindFirstChild("FreezeBtn")
-if not btn then
-return
-end
-pcall(function()
-if MoveFreeze.Enabled then
-btn.Text = "ЗАМОРОЗ ВКЛ"
-btn.TextColor3 = Color3.fromRGB(150, 230, 255)
-btn.BackgroundColor3 = Color3.fromRGB(12, 44, 62)
-else
-btn.Text = "ЗАМОРОЗ ВЫКЛ"
-btn.TextColor3 = Color3.fromRGB(120, 195, 235)
-btn.BackgroundColor3 = Color3.fromRGB(10, 16, 22)
-end
-end)
-end
-function fzQuickToggle()
-if UIRegistry.MoveFreeze and UIRegistry.MoveFreeze.Set then
-UIRegistry.MoveFreeze:Set(not MoveFreeze.Enabled)
-return
-end
-moveFreezeSet(not MoveFreeze.Enabled)
-end
-function fzQuickBuild(state)
-if state then
-if fzQuickGui and fzQuickGui.Parent then
-return
-end
--- повторный запуск: гуи прошлого запуска уничтожаем по имени
-pcall(function()
-local hosts = {}
-pcall(function() if gethui then hosts[#hosts + 1] = gethui() end end)
-hosts[#hosts + 1] = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-pcall(function() hosts[#hosts + 1] = game:GetService("CoreGui") end)
-for _, host in ipairs(hosts) do
-if host then
-local oldG = host:FindFirstChild("FUST_FreezeQuick")
-if oldG then oldG:Destroy() end
-end
-end
-end)
-local okG, guiOrErr = pcall(function()
-local g = Instance.new("ScreenGui")
-g.Name = "FUST_FreezeQuick"
-g.ResetOnSpawn = false
-local parent = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-if not parent then
-parent = game:GetService("CoreGui")
-end
-g.Parent = parent
-local btn = Instance.new("TextButton")
-btn.Name = "FreezeBtn"
-btn.Size = UDim2.new(0, 112, 0, 34)
-btn.Position = UDim2.new(1, -130, 0.44, 0)
-btn.Text = "ЗАМОРОЗ ВЫКЛ"
-btn.Font = Enum.Font.GothamBold
-btn.TextSize = 13
-btn.TextColor3 = Color3.fromRGB(120, 195, 235)
-btn.BackgroundColor3 = Color3.fromRGB(10, 16, 22)
-btn.BackgroundTransparency = 0.25
-btn.AutoButtonColor = false
-btn.Active = true
-btn.BorderSizePixel = 0
-btn.Parent = g
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(1, 0)
-corner.Parent = btn
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(70, 140, 180)
-stroke.Thickness = 1.4
-stroke.Transparency = 0.35
-stroke.Parent = btn
-fzQuickSync()
--- 0.66: драг с КЛЭМПОМ в экран — кнопку ЗАМОРОЗ не утащить за край
-local dragging = false
-local dragStart, startPos, startAbs = nil, nil, nil
-btn.InputBegan:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-dragging = true
-FZ_BTN_DRAGGED = false
-dragStart = input.Position
-startPos = btn.Position
-local ab = btn.AbsolutePosition
-startAbs = Vector2.new(ab.X, ab.Y)
-input.Changed:Connect(function()
-if input.UserInputState == Enum.UserInputState.End then
-dragging = false
-FUST_ClampIntoView(btn)
-end
-end)
-end
-end)
-UserInputService.InputChanged:Connect(function(input)
-if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-local delta = input.Position - dragStart
-if delta.Magnitude > 8 then
-FZ_BTN_DRAGGED = true
-end
-local cam = Workspace.CurrentCamera
-local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
-local bw = btn.AbsoluteSize.X
-local bh = btn.AbsoluteSize.Y
-local wantX = math.clamp(startAbs.X + delta.X, 0, math.max(view.X - bw, 0))
-local wantY = math.clamp(startAbs.Y + delta.Y, 0, math.max(view.Y - bh, 0))
-btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + (wantX - startAbs.X), startPos.Y.Scale, startPos.Y.Offset + (wantY - startAbs.Y))
-end
-end)
-btn.MouseButton1Click:Connect(function()
-if FZ_BTN_DRAGGED then -- это было перетаскивание, не тап
-FZ_BTN_DRAGGED = false
-return
-end
-fzQuickToggle()
-end)
-FUST_FloatKeepAdd(btn) -- 0.66: возврат кнопки ЗАМОРОЗ в экран при повороте
-return g
-end)
-if okG then
-fzQuickGui = guiOrErr
-else
-warn("[FUST] Кнопка ЗАМОРОЗ не создалась: " .. tostring(guiOrErr))
-end
-else
-if fzQuickGui then
-pcall(function() fzQuickGui:Destroy() end)
-fzQuickGui = nil
-end
-end
-end
+-- 0.71: КНОПКА ЗАМОРОЗ НА ЭКРАНЕ + ЗАМОРОЗКА ДВИЖЕНИЯ УДАЛЕНЫ ПОЛНОСТЬЮ.
+-- Причины: (1) заказ юзера — кнопки «заморозить» на экране не нужны;
+-- (2) аудит по BUGS.md: якорь персонажа (root.Anchored) — тот же класс,
+-- что и бан E-19 («WALKSPEED 1000», 10 лет) — правило «фрикам НЕ трогает
+-- персонажа НИ В КАКОЙ ВЕРСИИ» расширено на ВСЕ фичи: чит больше НИЧЕГО
+-- не пишет в свойства персонажа. Anchored НЕ реплицируется на сервер,
+-- но анти-чит FUST может читать его на своей стороне — риск убран.
 
 function normalizeName(raw)
 if type(raw) ~= "string" then
@@ -1348,6 +1547,17 @@ Mode = "Всегда вкл", -- 0.67: режим аима (Всегда вкл 
 KeyActive = false, -- 0.67: активность аима по клавише
 AutoPredict = false, 
 AutoPredictK = 1, 
+-- 0.80 ТЗ 3 — добор хвостов аимбота:
+KeepTarget = false, -- удержание цели, вышедшей за FOV (пока жива/в дистанции/не за стеной)
+SafeZoneFilter = false, -- не аимить в сейф-зоне (детектор 0.72, как в VOMAGLA)
+IgnoreDowned = false, -- не аимить в downed-игроках (атрибуты Downed/Knocked)
+BulletDrop = false, -- компенсация гравитации: 0.5·g·t², t = дистанция/скорость снаряда
+BulletSpeed = 500, -- скорость снаряда для bullet drop (стадов/с, слайдер 50..2000)
+BowPredict = false, -- отдельный предикт для лука/арбалета: t = дистанция/скорость стрелы
+BowSpeed = 100, -- скорость стрелы/болта (стадов/с, слайдер 20..500)
+MobileButton = false, -- плавающая кнопка AIM под палец (позиция в файл)
+MobileButtonSize = 64, -- размер кнопки 40..120
+MobileActive = false, -- палец сейчас на кнопке (движок)
 }
 Evil = {
 Enabled = false, 
@@ -1373,7 +1583,7 @@ AF_LastTargetPart = nil
 -- 0.50 CLEANUP: дублирующая инициализация AA_*/AIM_PART* удалена
 AA_EnemyNear = false
 AA_NearestDist = nil
-AIM_PARTS = { "Head", "Torso", "Legs", "Closest" }
+AIM_PARTS = { "Head", "Torso", "Legs", "Closest", "Root" } -- 0.80: +Root (ТЗ «root как отдельная аим-партия»)
 AIM_PART_NAMES = { Head = "ГОЛОВА", Torso = "ТЕЛО", Legs = "НОГИ", Closest = "БЛИЖНЯЯ", Random = "РАНДОМ" }
 AimHotkeyObj = nil 
 AimHotkeyBusy = false 
@@ -1701,10 +1911,8 @@ end
 if getgenv().FUST_FOVCamCleanup then
 pcall(getgenv().FUST_FOVCamCleanup)
 end
--- перезапуск скрипта: старый якорь заморозки снимаем (0.66)
-if getgenv().FUST_FreezeCleanup then
-pcall(getgenv().FUST_FreezeCleanup)
-end
+-- 0.71: блок чистки заморозки движения убран вместе с самой фичей
+-- (якорь персонажа удалён — риск бана E-19)
 -- перезапуск скрипта: радар/стрелки прошлого запуска гасим (0.67)
 if getgenv().FUST_RadarCleanup then
 pcall(getgenv().FUST_RadarCleanup)
@@ -1791,72 +1999,9 @@ end)
 AntiAFK.Conn = nil
 end
 end
--- 0.66: ======== ЗАМОРОЗКА ДВИЖЕНИЯ (персонаж замирает на месте) ========
--- ТОЛЬКО Anchored у HumanoidRootPart: клиентское свойство, на сервер не
--- реплицируется. WalkSpeed/JumpPower/скорости НЕ трогаем — урок бана
--- 0.54 («WALKSPEED 1000, IQ 0»). Зверь не откинет, зомби не утащат,
--- персонаж стоит ровно при авто-стрельбе. По умолчанию ВЫКЛ.
-MoveFreeze = { Enabled = false, Conn = nil }
-function moveFreezeApply()
-pcall(function()
-local char = LocalPlayer.Character
-local root = char and char:FindFirstChild("HumanoidRootPart")
-if root then
-root.Anchored = MoveFreeze.Enabled
-end
-end)
-end
-function moveFreezeSet(on)
-local wasOn = MoveFreeze.Enabled and true or false
-on = on and true or false
-MoveFreeze.Enabled = on
-moveFreezeApply()
-if on == wasOn then
-pcall(fzQuickSync)
-return
-end
-if on then
-if not MoveFreeze.Conn then
-MoveFreeze.Conn = Library:Connect(LocalPlayer.CharacterAdded, function()
--- после респауна персонаж новый — заморозка возвращается сама
-task.delay(1.0, function()
-if MoveFreeze.Enabled then
-moveFreezeApply()
-journal("ЗАМОРОЗКА ДВИЖЕНИЯ: вернулась после респауна")
-end
-end)
-end)
-end
-journal("ЗАМОРОЗКА ДВИЖЕНИЯ ВКЛ — персонаж стоит как вкопанный (Anchored)")
-else
-if MoveFreeze.Conn then
-pcall(function() MoveFreeze.Conn:Disconnect() end)
-MoveFreeze.Conn = nil
-end
-journal("ЗАМОРОЗКА ДВИЖЕНИЯ ВЫКЛ — персонаж снова ходит")
-end
-pcall(fzQuickSync)
-end
-getgenv().FUST_FreezeCleanup = function()
-MoveFreeze.Enabled = false
-if MoveFreeze.Conn then
-pcall(function() MoveFreeze.Conn:Disconnect() end)
-MoveFreeze.Conn = nil
-end
-pcall(function()
-local char = LocalPlayer.Character
-local root = char and char:FindFirstChild("HumanoidRootPart")
-if root then
-root.Anchored = false
-end
-end)
-pcall(function()
-if fzQuickGui then
-fzQuickGui:Destroy()
-end
-end)
-fzQuickGui = nil
-end
+-- 0.71: ЗАМОРОЗКА ДВИЖЕНИЯ УДАЛЕНА ПОЛНОСТЬЮ (якорь персонажа — риск
+-- бана по классу E-19; заказ юзера: кнопки «заморозить» не нужны).
+
 local ServSec = nil
 pcall(function()
 if MainPage and MainPage.Section then
@@ -1875,26 +2020,6 @@ antiAfkSet(state)
 end
 })
 
--- 0.66: ЗАМОРОЗКА ДВИЖЕНИЯ — тумблер и кнопка на экране
-UIRegistry.MoveFreeze = ServSec:Toggle({
-Name = "Заморозка движения (якорь)",
-Flag = "MoveFreezeEnabled",
-Info = "Персонаж замирает НА МЕСТЕ: зверь не откинет, зомби не утащат, ровно стоит при авто-стрельбе/АФК-фарме (с анти-АФК — идеальная пара). Реализовано ТОЛЬКО якорем корневой части (Anchored — клиентское свойство, серверу не видно); WalkSpeed и скорости НЕ трогаются (урок бана 0.54). После респауна возвращается сама; «ВЫКЛЮЧИТЬ СКРИПТ» отмораживает. Осторожно: замороженным тебя проще накрыть — в бою выключай.",
-Default = false,
-Callback = function(state)
-moveFreezeSet(state)
-end
-})
-UIRegistry.FreezeQuickBtn = ServSec:Toggle({
-Name = "Кнопка ЗАМОРОЗ на экране",
-Flag = "FreezeQuickBtn",
-Info = "Плавающая кнопка ЗАМОРОЗ (под XRAY): тап включает/выключает заморозку движения, надпись и цвет показывают состояние. Кнопку можно перетащить.",
-Default = true,
-Callback = function(state)
-pcall(function() fzQuickBuild(state) end)
-journal("КНОПКА ЗАМОРОЗ " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
 end
 AntiAFK.Enabled = true
 antiAfkSet(true)
@@ -1906,7 +2031,26 @@ journal("АНТИ-АФК ВКЛ (по умолчанию, тумблер — Mai
 -- перетаскивается за заголовок, клэмпится в экран (0.62), регистр
 -- FUST_FloatKeep. Обновление 4 раза в секунду, перерисовка только при
 -- изменении инвентаря (сигнатура).
-InvHUD = { Enabled = false, Scale = 1, UpdateRate = 0.25, Pinned = false }
+-- 0.74 ТЗ 9 (Hotbar ESP): расширение панели инвентаря цели — 3D-превью,
+-- лимит слотов, Unlimited distance, Visible only (wallcheck), размер текста,
+-- прозрачность панели, 4 своих цвета. Все поля по умолчанию безопасны
+-- (3D/Unlimited/VisOnly — ВЫКЛ, как и просит ТЗ: опции, а не поведение).
+InvHUD = {
+Enabled = false, Scale = 1, UpdateRate = 0.25, Pinned = false,
+Look = false, LookRadius = 120,
+-- 0.74 Hotbar ESP additions (ТЗ 9)
+Preview3D = false,      -- 3D-превью предметов через ViewportFrame (тяжёлый, по умолч. ВЫКЛ)
+SlotLimit = 8,          -- лимит отображаемых слотов (4-16); лишние прячем, в статусе = полное число
+UnlimitedDist = false,  -- Без лимита дистанции в режиме «по взгляду» (ТЗ «Unlimited distance option»)
+VisOnly = false,        -- Только видимые (wallcheck между камерой и целью — как ESP VisCheck)
+TextSize = 9,           -- размер текста имени предмета / «В РУКАХ» / «xN» (7-14)
+PanelTransparency = 0.05, -- прозрачность фона панели (0-1)
+-- 4 цвета (по умолчанию = старые значения, чтобы у старых юзеров ничего не сменилось)
+ColorPanel   = Color3.fromRGB(14, 14, 17),
+ColorCell    = Color3.fromRGB(23, 23, 28),
+ColorStroke  = Color3.fromRGB(255, 120, 40),
+ColorEquipped = Color3.fromRGB(255, 85, 85),
+}
 do
 local invParent = nil
 local okI, invP = pcall(function()
@@ -1933,7 +2077,9 @@ invFrame.Name = "InvChecker"
 invFrame.AnchorPoint = Vector2.new(1, 0.5)
 invFrame.Size = UDim2.fromOffset(250, 218)
 invFrame.Position = UDim2.new(1, -20, 0.5, 0)
-invFrame.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+-- 0.74 ТЗ 9: цвет и прозрачность панели из InvHUD (настраиваются колорпикером/слайдером)
+invFrame.BackgroundColor3 = InvHUD.ColorPanel or Color3.fromRGB(14, 14, 17)
+invFrame.BackgroundTransparency = math.clamp(InvHUD.PanelTransparency or 0.05, 0, 1)
 invFrame.BorderSizePixel = 0
 invFrame.Visible = false
 invFrame.Active = true
@@ -1961,51 +2107,15 @@ invTitle.Text = "  ПЕТУХ  |  ИНВЕНТАРЬ"
 invTitle.Active = true
 invTitle.Parent = invFrame
 pcall(function() Instance.new("UICorner", invTitle).CornerRadius = UDim.new(0, 4) end)
--- 0.66: кнопка «ЗАМОРОЗКА» в заголовке — движение панели замораживается
--- прямо с экрана (синхронизирована с тумблером «Заморозить инвентарь HUD»)
-local invPinBtn = Instance.new("TextButton")
-invPinBtn.Name = "PinBtn"
-invPinBtn.Size = UDim2.new(0, 62, 1, -6)
-invPinBtn.Position = UDim2.new(1, -64, 0, 3)
-invPinBtn.Font = Enum.Font.GothamBold
-invPinBtn.TextSize = 9
-invPinBtn.AutoButtonColor = false
-invPinBtn.Active = true
-invPinBtn.BorderSizePixel = 0
-invPinBtn.Text = "ЗАМОРОЗКА"
-invPinBtn.TextColor3 = Color3.fromRGB(170, 170, 185)
-invPinBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
-invPinBtn.Parent = invTitle
-pcall(function() Instance.new("UICorner", invPinBtn).CornerRadius = UDim.new(0, 3) end)
-function InvHudPinSync()
-pcall(function()
-if InvHUD.Pinned then
-invPinBtn.TextColor3 = Color3.fromRGB(255, 110, 110)
-invPinBtn.BackgroundColor3 = Color3.fromRGB(64, 14, 14)
-else
-invPinBtn.TextColor3 = Color3.fromRGB(170, 170, 185)
-invPinBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
-end
-end)
-end
-invPinBtn.MouseButton1Click:Connect(function()
-local want = not InvHUD.Pinned
-local handled = false
-if UIRegistry.InvHUDPinned and UIRegistry.InvHUDPinned.Set then
-pcall(function() UIRegistry.InvHUDPinned:Set(want) end)
-handled = true
-end
-if not handled then
-InvHUD.Pinned = want
-InvHudPinSync()
-journal("ИНВЕНТАРЬ HUD: панель " .. (want and "ЗАМОРОЖЕНА — перетаскивание выкл" or "СВОБОДНА — можно двигать"))
-end
-end)
+-- 0.71: кнопка «ЗАМОРОЗКА» в заголовке панели УБРАНА (заказ юзера —
+-- случайно задевается при игре с телефона). Закрепление панели — ТОЛЬКО
+-- тумблером «Закрепить панель инвентаря» в меню (Аимбот -> Цель).
 pcall(function()
 local invAccent = Instance.new("Frame")
+invAccent.Name = "Accent"
 invAccent.Size = UDim2.new(1, 0, 0, 2)
 invAccent.Position = UDim2.new(0, 0, 1, -2)
-invAccent.BackgroundColor3 = Color3.fromRGB(255, 120, 40)
+invAccent.BackgroundColor3 = InvHUD.ColorStroke or Color3.fromRGB(255, 120, 40)
 invAccent.BorderSizePixel = 0
 invAccent.Parent = invTitle
 end)
@@ -2028,8 +2138,10 @@ invList.ScrollBarThickness = 3
 invList.CanvasSize = UDim2.fromOffset(0, 0)
 invList.Parent = invFrame
 local invLayout = Instance.new("UIGridLayout")
-invLayout.CellSize = UDim2.fromOffset(50, 56)
-invLayout.CellPadding = UDim2.fromOffset(6, 6)
+-- 0.70 PROMPT-1.1: ячейка чуть шире/выше (56x64) — полное имя предмета
+-- помещается без обрезки «...», инвентарь остаётся компактным
+invLayout.CellSize = UDim2.fromOffset(56, 64)
+invLayout.CellPadding = UDim2.fromOffset(5, 5)
 invLayout.SortOrder = Enum.SortOrder.LayoutOrder
 invLayout.Parent = invList
 pcall(function()
@@ -2052,8 +2164,8 @@ x = ap.X / view.X, y = ap.Y / view.Y
 end)
 end
 -- 0.66: перетаскивание ВСЕЙ ПАНЕЛЬЮ (мышь + палец), а не только за узкий
--- заголовок. Тач по сетке инвентаря = скролл списка (не драг), тап по
--- кнопке ЗАМОРОЗКА = не драг. Панель заморожена (Pinned) — драг выкл.
+-- заголовок. Тач по сетке инвентаря = скролл списка (не драг).
+-- Панель закреплена (Pinned, тумблер в меню) — драг выкл.
 do
 local invDragging, invDragInput, invDragStart, invStartPos = false, nil, nil, nil
 local function invDragBlocked(p)
@@ -2065,15 +2177,6 @@ if p.X >= lp.X and p.X <= lp.X + ls.X and p.Y >= lp.Y and p.Y <= lp.Y + ls.Y the
 blocked = true
 end
 end)
-if not blocked then
-pcall(function()
-local pb = invPinBtn.AbsolutePosition
-local ps = invPinBtn.AbsoluteSize
-if p.X >= pb.X and p.X <= pb.X + ps.X and p.Y >= pb.Y and p.Y <= pb.Y + ps.Y then
-blocked = true
-end
-end)
-end
 return blocked
 end
 invFrame.InputBegan:Connect(function(input)
@@ -2126,6 +2229,27 @@ function InvHudSetScale(s)
 InvHUD.Scale = math.clamp(tonumber(s) or 1, 0.6, 2)
 pcall(function() invScaleObj.Scale = InvHUD.Scale end)
 end
+-- 0.74 ТЗ 9 (Hotbar ESP): применение настроек live (без перерисовки —
+-- перерисовку триггерит invHudReset после изменения любого поля).
+-- invApplyColors: цвет панели + цвет акцента под заголовком.
+-- invApplyTransparency: прозрачность фона панели.
+function InvHudApplyColors()
+pcall(function()
+invFrame.BackgroundColor3 = InvHUD.ColorPanel or Color3.fromRGB(14, 14, 17)
+local accent = invTitle:FindFirstChild("Accent")
+if accent then accent.BackgroundColor3 = InvHUD.ColorStroke or Color3.fromRGB(255, 120, 40) end
+end)
+end
+function InvHudApplyTransparency()
+pcall(function()
+invFrame.BackgroundTransparency = math.clamp(InvHUD.PanelTransparency or 0.05, 0, 1)
+end)
+end
+-- invHudReset: сбросить кэш подписи → следующий Heartbeat перерисует панель
+-- (вызывается из колбэков меню при изменении 3D/лимита/размера текста).
+function InvHudReset()
+invLastPlayer, invLastSignature = nil, ""
+end
 local function invClearGrid()
 for _, ch in ipairs(invList:GetChildren()) do
 if ch ~= invLayout then ch:Destroy() end
@@ -2163,9 +2287,12 @@ local key = string.lower(tool.Name) .. "|" .. image .. "|" .. tostring(equipped)
 local existing = aggregated[key]
 if existing then
 existing.Amount = existing.Amount + invToolAmount(tool)
+-- ToolRef остётся от первого вхождения — используется ТОЛЬКО для 3D-превью
+-- (клон Handle в WorldModel внутри ViewportFrame; в игру ничего не пишется).
 else
 aggregated[key] = {
-Name = tool.Name, Image = image, Amount = invToolAmount(tool), Equipped = equipped
+Name = tool.Name, Image = image, Amount = invToolAmount(tool), Equipped = equipped,
+ToolRef = tool, -- 0.74 ТЗ 9: для 3D-превью (Handle:Clone в ViewportFrame)
 }
 end
 end
@@ -2191,18 +2318,84 @@ return result
 end
 local function invRender(items)
 invClearGrid()
-for index, item in ipairs(items) do
+-- 0.74 ТЗ 9 (Hotbar ESP): SlotLimit + TextSize + цвета + 3D-превью.
+-- Лимит слотов: показываем первые N предметов (отсортированы уже — В РУКАХ
+-- первыми, потом алфавит). В статусе панели пишем ПОЛНОЕ число видов.
+local limit = math.clamp(math.floor(InvHUD.SlotLimit or 8), 1, 16)
+local visibleCount = math.min(#items, limit)
+local textSize = math.clamp(math.floor(InvHUD.TextSize or 9), 7, 14)
+local equippedColor = InvHUD.ColorEquipped or Color3.fromRGB(255, 85, 85)
+local cellBg = InvHUD.ColorCell or Color3.fromRGB(23, 23, 28)
+for index = 1, visibleCount do
+local item = items[index]
 local cell = Instance.new("Frame")
 cell.LayoutOrder = index
-cell.BackgroundColor3 = Color3.fromRGB(23, 23, 28)
+cell.BackgroundColor3 = cellBg
 cell.BorderSizePixel = 0
 cell.Parent = invList
 pcall(function() Instance.new("UICorner", cell).CornerRadius = UDim.new(0, 3) end)
 local cellStroke = Instance.new("UIStroke", cell)
 cellStroke.Color = Color3.fromRGB(48, 48, 58)
 cellStroke.Thickness = 1
+-- 0.74 ТЗ 9 (item icons / 3D previews): если включён Preview3D и у предмета
+-- есть клонируемый Handle (BasePart) — рисуем ViewportFrame с мини-моделью
+-- вместо плоской иконки. В игру ничего не пишется: Handle:Clone локален
+-- внутри панели (WorldModel внутри ViewportFrame), персонаж и мир не трогаются.
+local vfUsed = false
+if InvHUD.Preview3D and item.ToolRef then
+local handleClone = nil
+local handleCloneSize = Vector3.new(2, 2, 2)
+pcall(function()
+local handle = item.ToolRef:FindFirstChild("Handle")
+if not handle or not handle:IsA("BasePart") then
+-- Special-Tool'ы без Handle: ищем первый BasePart внутри Tool'а
+for _, ch in ipairs(item.ToolRef:GetChildren()) do
+if ch:IsA("BasePart") then handle = ch break end
+end
+end
+if handle and handle:IsA("BasePart") then
+local okc, clone = pcall(function() return handle:Clone() end)
+if okc and clone then
+-- позиционируем клон в начало координат, сохраняя поворот Handle
+-- (CFrame - Position = rotation-only CFrame в (0,0,0))
+local cf = handle.CFrame
+if cf then clone.CFrame = cf - cf.Position end
+handleClone = clone
+pcall(function()
+local sz = clone.Size
+if sz and sz.Magnitude > 0.001 then handleCloneSize = sz end
+end)
+end
+end
+end)
+if handleClone then
+pcall(function()
+local vf = Instance.new("ViewportFrame")
+vf.Size = UDim2.new(1, -8, 1, -26)
+vf.Position = UDim2.fromOffset(4, 3)
+vf.BackgroundTransparency = 1
+vf.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+vf.BorderSizePixel = 0
+vf.Parent = cell
+local cam = Instance.new("Camera")
+-- дистанция камеры зависит от размера Handle, чтобы предмет не вылазил
+-- за ячейку и не был слишком мелким: дистанция = max_dim * 2.5 + 1.5
+local maxDim = math.max(handleCloneSize.X, handleCloneSize.Y, handleCloneSize.Z)
+local dist = math.max(maxDim * 2.5 + 1.5, 3)
+cam.CFrame = CFrame.lookAt(Vector3.new(dist, dist, dist), Vector3.new(0, 0, 0))
+cam.Parent = vf
+vf.CurrentCamera = cam
+local wm = Instance.new("WorldModel")
+wm.Parent = vf
+handleClone.Parent = wm
+vfUsed = true
+end)
+end
+end
+if not vfUsed then
 local icon = Instance.new("ImageLabel")
-icon.Size = UDim2.new(1, -8, 1, -18)
+-- 0.70 PROMPT-1.1: иконка выше под новую ячейку (полное имя ниже)
+icon.Size = UDim2.new(1, -8, 1, -26)
 icon.Position = UDim2.fromOffset(4, 3)
 icon.BackgroundTransparency = 1
 icon.ScaleType = Enum.ScaleType.Fit
@@ -2214,21 +2407,26 @@ fallback.Size = icon.Size
 fallback.Position = icon.Position
 fallback.BackgroundTransparency = 1
 fallback.Font = Enum.Font.GothamBold
-fallback.TextSize = 9
+fallback.TextSize = textSize
 fallback.TextWrapped = true
 fallback.TextColor3 = Color3.fromRGB(225, 225, 235)
 fallback.Text = item.Name
 fallback.Parent = cell
 end
+end
 local name = Instance.new("TextLabel")
 name.AnchorPoint = Vector2.new(0, 1)
 name.Position = UDim2.new(0, 2, 1, -1)
-name.Size = UDim2.new(1, -4, 0, 14)
+-- 0.70 PROMPT-1.1: полное имя БЕЗ троеточий — перенос строки вместо обрезки
+-- 0.74: размер текста = TextSize-1 (имя чуть компактнее подписей)
+name.Size = UDim2.new(1, -4, 0, 22)
 name.BackgroundTransparency = 1
 name.Font = Enum.Font.Gotham
-name.TextSize = 8
-name.TextTruncate = Enum.TextTruncate.AtEnd
-name.TextColor3 = item.Equipped and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(205, 205, 215)
+name.TextSize = math.max(textSize - 1, 7)
+name.TextWrapped = true
+name.TextTruncate = Enum.TextTruncate.None
+name.TextYAlignment = Enum.TextYAlignment.Bottom
+name.TextColor3 = item.Equipped and equippedColor or Color3.fromRGB(205, 205, 215)
 name.Text = item.Name
 name.Parent = cell
 if item.Equipped then
@@ -2237,8 +2435,8 @@ using.Size = UDim2.new(1, 0, 0, 12)
 using.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 using.BackgroundTransparency = 0.25
 using.Font = Enum.Font.GothamBold
-using.TextSize = 8
-using.TextColor3 = Color3.fromRGB(255, 80, 80)
+using.TextSize = math.max(textSize - 1, 7)
+using.TextColor3 = equippedColor
 using.Text = "В РУКАХ"
 using.Parent = cell
 end
@@ -2250,7 +2448,7 @@ amount.Size = UDim2.fromOffset(28, 13)
 amount.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 amount.BackgroundTransparency = 0.25
 amount.Font = Enum.Font.GothamBold
-amount.TextSize = 8
+amount.TextSize = math.max(textSize - 1, 7)
 amount.TextColor3 = Color3.new(1, 1, 1)
 amount.Text = "x" .. tostring(item.Amount)
 amount.Parent = cell
@@ -2274,10 +2472,72 @@ local p = Players:GetPlayerFromCharacter(m)
 if p and p ~= LocalPlayer and Whitelist[p.Name] == nil then plr = p end
 end
 end
+-- 0.70 PROMPT-9: режим «по взгляду» — аимбот не нужен: ищем игрока
+-- в радиусе LookRadius пикселей от центра экрана (ближайший к центру).
+-- 0.74 ТЗ 9 (Unlimited distance option): если включён UnlimitedDist —
+-- радиус не учитывается (игрок «под взглядом» = виден в экране на любой
+-- дистанции, пока его Head/RootPart в кадре).
+if not plr and InvHUD.Look then
+local camera = Workspace.CurrentCamera
+if camera then
+local view = camera.ViewportSize
+local cx, cy = view.X / 2, view.Y / 2
+local radius = math.clamp(InvHUD.LookRadius or 120, 20, 400)
+local unlimited = InvHUD.UnlimitedDist == true
+local bestD, bestPlr = nil, nil
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= LocalPlayer and Whitelist[p.Name] == nil then
+local model = p.Character
+local hum = model and model:FindFirstChildOfClass("Humanoid")
+local root = model and model:FindFirstChild("HumanoidRootPart")
+if hum and root and hum.Health > 0 then
+local okS, sp = pcall(function()
+return camera:WorldToViewportPoint(root.Position)
+end)
+if okS and sp and sp.Z > 0 then
+local dx = sp.X - cx
+local dy = sp.Y - cy
+local d2 = math.sqrt(dx * dx + dy * dy)
+-- 0.74: при unlimitedDistance — радиус не проверяем (только видимость в экран)
+if (unlimited or d2 <= radius) and (bestD == nil or d2 < bestD) then
+bestD = d2
+bestPlr = p
+end
+end
+end
+end
+end
+plr = bestPlr
+end
+end
 if not plr then
 if invFrame.Visible then invFrame.Visible = false end
 invLastPlayer, invLastSignature = nil, ""
 return
+end
+-- 0.74 ТЗ 9 (Visible only): если включён VisOnly — показываем панель только
+-- когда между камерой и целью нет стены (переиспользуем espVisState — те же
+-- лучи и кэш 0.2с, что у ESP VisCheck; ничего нового не пишет в игру, E-19 чисто).
+if InvHUD.VisOnly then
+local camera = Workspace.CurrentCamera
+local char = plr.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if camera and char and root then
+local camPos = camera.CFrame.Position
+local visState = nil
+pcall(function()
+if type(espVisState) == "function" then
+visState = espVisState(char, root, camPos, os.clock())
+end
+end)
+-- "vis" = виден; "wall" = за стеной; "hb" = только хитбокс виден.
+-- Для панели инвентаря «только видимые» = строго vis (wall/hb прячем).
+if visState ~= "vis" then
+if invFrame.Visible then invFrame.Visible = false end
+invLastPlayer, invLastSignature = nil, ""
+return
+end
+end
 end
 local okC, items = pcall(invCollectTools, plr)
 if not okC or not items then return end
@@ -2289,7 +2549,18 @@ local signature = table.concat(sigParts, "|")
 invFrame.Visible = true
 pcall(function()
 invTitle.Text = "  ПЕТУХ  |  " .. string.upper(tostring(plr.DisplayName))
-invStatus.Text = (#items > 0) and (tostring(#items) .. " видов  •  красное = В РУКАХ") or "Инвентарь пуст"
+-- 0.74 ТЗ 9: статус показывает полное число видов + лимит слотов
+local total = #items
+local limit = math.clamp(math.floor(InvHUD.SlotLimit or 8), 1, 16)
+if total > 0 then
+if total > limit then
+invStatus.Text = tostring(total) .. " видов (показал " .. tostring(limit) .. ")  •  красное = В РУКАХ"
+else
+invStatus.Text = tostring(total) .. " видов  •  красное = В РУКАХ"
+end
+else
+invStatus.Text = "Инвентарь пуст"
+end
 end)
 if plr ~= invLastPlayer or signature ~= invLastSignature then
 pcall(invRender, items)
@@ -2324,16 +2595,151 @@ Callback = function(v)
 pcall(InvHudSetScale, v)
 end
 })
--- 0.66: заморозка движения панели инвентаря (синх с кнопкой на панели)
+-- 0.66: закрепление панели инвентаря. 0.71: кнопка на самой панели
+-- убрана (заказ юзера) — закрепление ТОЛЬКО этим тумблером в меню.
 UIRegistry.InvHUDPinned = TargetSection:Toggle({
-Name = "Заморозить инвентарь HUD",
+Name = "Закрепить панель инвентаря",
 Flag = "InvHUDPinned",
-Info = "Заморозка движения панели: её нельзя случайно сдвинуть пальцем/мышью (перетаскивание выключено). Та же кнопка «ЗАМОРОЗКА» в заголовке самой панели — заморозка прямо с экрана.",
+Info = "Панель инвентаря плавает по экрану (мышь/палец, не уходит за край, позиция запоминается). Галочка закрепляет её на одном месте — случайно не сдвинешь. Снял — снова можно двигать.",
 Default = false,
 Callback = function(state)
 InvHUD.Pinned = state
-pcall(InvHudPinSync)
-journal("ИНВЕНТАРЬ HUD: панель " .. (state and "ЗАМОРОЖЕНА — перетаскивание выкл" or "СВОБОДНА — можно двигать"))
+journal("ИНВЕНТАРЬ HUD: панель " .. (state and "ЗАКРЕПЛЕНА — перетаскивание выкл" or "ОТКРЕПЛЕНА — можно двигать"))
+end
+})
+-- 0.70 PROMPT-9: смотреть на игрока БЕЗ аимбота — панель показывает инвентарь
+-- того, кто под прицелом (в радиусе N пикселей от центра экрана)
+UIRegistry.InvHUDLook = TargetSection:Toggle({
+Name = "Инвентарь по взгляду (без аима)",
+Flag = "InvHUDLook",
+Info = "Панель работает даже когда аимбот выключен: показывает инвентарь игрока, на которого смотрит камера (в радиусе от центра экрана). Удобно осматривать чужой лут без наведения аима.",
+Default = false,
+Callback = function(state)
+InvHUD.Look = state
+journal("ИНВЕНТАРЬ ПО ВЗГЛЯДУ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.InvHUDLookRadius = TargetSection:Slider({
+Name = "Взгляд: радиус захвата",
+Flag = "InvHUDLookRadius",
+Info = "Радиус в пикселях от центра экрана: игрок считается «под взглядом», если его тело попадает в этот круг (40-300).",
+Default = 120,
+Min = 40,
+Max = 300,
+Decimals = 5,
+Suffix = "px",
+Callback = function(v)
+InvHUD.LookRadius = v
+end
+})
+
+-- 0.74 ТЗ 9 (Hotbar ESP): добор недостающих пунктов спецификации
+-- — 3D-превью, лимит слотов, Unlimited distance, Visible only,
+-- размер текста, прозрачность панели, 4 своих цвета.
+-- Все Флаги новые (InvHUD*) — дубликатов с 0.73 нет (было 246 уникальных,
+-- добавилось 10: Preview3D/SlotLimit/UnlimitedDist/VisOnly/TextSize/
+-- PanelTransparency + 4 колорпикера → итого 256 уникальных).
+UIRegistry.InvHUDPreview3D = TargetSection:Toggle({
+Name = "Инвентарь: 3D-превью предметов",
+Flag = "InvHUDPreview3D",
+Info = "Вместо плоской иконки в каждой ячейке рисуется настоящая 3D-миниатюра предмета (клон Handle в ViewportFrame). Только для предметов с Handle (BasePart) — остальные падают на иконку. ТЯЖЁЛЫЙ на слабых телефонах: включай если FPS стабильный. По умолчанию выкл.",
+Default = false,
+Callback = function(state)
+InvHUD.Preview3D = state
+pcall(InvHudReset)
+journal("ИНВЕНТАРЬ 3D-ПРЕВЬЮ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.InvHUDSlotLimit = TargetSection:Slider({
+Name = "Инвентарь: лимит слотов",
+Flag = "InvHUDSlotLimit",
+Info = "Сколько предметов показывать в панели (4-16). Лишние прячем, в строке статуса пишем полное число видов. Пункт ТЗ «slot count».",
+Default = 8,
+Min = 4,
+Max = 16,
+Decimals = 1,
+Callback = function(v)
+InvHUD.SlotLimit = math.floor(v)
+pcall(InvHudReset)
+end
+})
+UIRegistry.InvHUDUnlimitedDist = TargetSection:Toggle({
+Name = "Инвентарь: без лимита дистанции",
+Flag = "InvHUDUnlimitedDist",
+Info = "В режиме «по взгляду»: панель ловит игрока на любой дистанции, пока его тело в кадре (радиус «Взгляд: радиус захвата» игнорируется). Пункт ТЗ «Unlimited distance option».",
+Default = false,
+Callback = function(state)
+InvHUD.UnlimitedDist = state
+journal("ИНВЕНТАРЬ БЕЗ ЛИМИТА ДИСТАНЦИИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.InvHUDVisOnly = TargetSection:Toggle({
+Name = "Инвентарь: только видимые (сквозь стену)",
+Flag = "InvHUDVisOnly",
+Info = "Панель рисуется только если между камерой и целью нет стены (переиспользует ESP VisCheck — те же лучи и кэш 0.2с). За стеной инвентарь не показывается. Пункт ТЗ «Visible only».",
+Default = false,
+Callback = function(state)
+InvHUD.VisOnly = state
+journal("ИНВЕНТАРЬ ТОЛЬКО ВИДИМЫЕ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.InvHUDTextSize = TargetSection:Slider({
+Name = "Инвентарь: размер текста",
+Flag = "InvHUDTextSize",
+Info = "Размер текста имени предмета и подписей «В РУКАХ»/«xN» в ячейке (7-14). Пункт ТЗ «Position + text size» (позиция панели — была: перетаскивание + сохранение).",
+Default = 9,
+Min = 7,
+Max = 14,
+Decimals = 1,
+Callback = function(v)
+InvHUD.TextSize = math.floor(v)
+pcall(InvHudReset)
+end
+})
+UIRegistry.InvHUDPanelTransparency = TargetSection:Slider({
+Name = "Инвентарь: прозрачность панели",
+Flag = "InvHUDPanelTransparency",
+Info = "Прозрачность фона панели (0 = плотная, 1 = невидимая). По умолчанию 0.05 — почти плотная, но видны тени. Пункт ТЗ «Transparency + colors».",
+Default = 0.05,
+Min = 0,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v)
+InvHUD.PanelTransparency = v
+pcall(InvHudApplyTransparency)
+end
+})
+-- 0.74 ТЗ 9: 4 колорпикера (фон панели / ячейки / рамка-акцент / экипированное)
+UIRegistry.InvHUDColorPanel = TargetSection:Label("Инвентарь: цвет панели"):Colorpicker({
+Flag = "InvHUDColorPanel",
+Default = InvHUD.ColorPanel,
+Callback = function(color)
+InvHUD.ColorPanel = color
+pcall(InvHudApplyColors)
+end
+})
+UIRegistry.InvHUDColorCell = TargetSection:Label("Инвентарь: цвет ячейки"):Colorpicker({
+Flag = "InvHUDColorCell",
+Default = InvHUD.ColorCell,
+Callback = function(color)
+InvHUD.ColorCell = color
+pcall(InvHudReset)
+end
+})
+UIRegistry.InvHUDColorStroke = TargetSection:Label("Инвентарь: цвет рамки"):Colorpicker({
+Flag = "InvHUDColorStroke",
+Default = InvHUD.ColorStroke,
+Callback = function(color)
+InvHUD.ColorStroke = color
+pcall(InvHudApplyColors)
+end
+})
+UIRegistry.InvHUDColorEquipped = TargetSection:Label("Инвентарь: цвет экипированного"):Colorpicker({
+Flag = "InvHUDColorEquipped",
+Default = InvHUD.ColorEquipped,
+Callback = function(color)
+InvHUD.ColorEquipped = color
+pcall(InvHudReset)
 end
 })
 
@@ -2347,6 +2753,14 @@ HM = false, HMColor = Color3.new(1, 1, 1), KillColor = Color3.fromRGB(255, 60, 6
 HMSize = 12, HMThickness = 2, HMDuration = 1.2,
 Log = false, LogDuration = 5,
 Sound = false, SoundChoice = "Minecraft Hit", KillChoice = "Bell", Volume = 3,
+-- 0.70 PROMPT-15: питч звука + свой звук по ID
+Pitch = 1, Custom = false, CustomId = "",
+-- 0.78 ТЗ 15 (Hits full): kill flash + double kill
+KillFlash = false, -- вспышка экрана при убийстве
+FlashColor = Color3.fromRGB(255, 40, 40), -- цвет вспышки
+FlashDuration = 0.35, -- длительность затухания вспышки (сек)
+FlashBrightness = 0.6, -- 0..1 (яркость: прозрачность = 1 - яркость)
+DoubleKill = false, -- звук двойного убийства (2+ за 10с)
 }
 AIM_LastTargetPlayer = nil
 AIM_LastTargetTime = 0
@@ -2361,6 +2775,7 @@ local HITS_SOUND_IDS = {
 ["Sonic.exe laugh"] = "rbxassetid://18379039436",
 ["Windows XP Error"] = "rbxassetid://9066167010",
 ["Minecraft Hit"] = "rbxassetid://8766809464",
+["Minecraft XP"] = "rbxassetid://7764493118", -- 0.78 ТЗ 15: XP-орб (если молчит — свой ID)
 ["one sit nn dog"] = "rbxassetid://7380502345",
 ["Door Bell"] = "rbxassetid://131845870598154",
 ["Duck"] = "rbxassetid://1139819274",
@@ -2369,24 +2784,139 @@ local HITS_SOUND_IDS = {
 ["Fart"] = "rbxassetid://4809574295",
 ["Meow"] = "rbxassetid://7148585764",
 ["Bell"] = "rbxassetid://123827281575056",
+["Bell (старый)"] = "rbxassetid://131573697", -- 0.78: из CustomSounds VOMAGLA
 ["Metal"] = "rbxassetid://9125672731",
+["Metal (старый)"] = "rbxassetid://8917041751", -- 0.78: из CustomSounds VOMAGLA
 ["Growl"] = "rbxassetid://136705296952779",
 ["Brutal"] = "rbxassetid://82176913611683",
 ["Sparkle"] = "rbxassetid://78601008552434",
 ["Hehe"] = "rbxassetid://18381322350",
+["byebye"] = "rbxassetid://70888261086432", -- 0.78: из HSList VOMAGLA
+["Aray ko"] = "rbxassetid://122864243311961", -- 0.78: из HSList VOMAGLA
+-- 0.78 ТЗ 15: 17 звуков из CustomSounds VOMAGLA (заказ «реализуй все звуки»)
+["Osu"] = "rbxassetid://7172607676",
+["Pop"] = "rbxassetid://9125402735",
+["MLG"] = "rbxassetid://109817519733426",
+["Ouch"] = "rbxassetid://136844926219636",
+["Fire"] = "rbxassetid://130412184952886",
+["Bonk"] = "rbxassetid://5682262154", -- 0.78 ТЗ 15: Bonk из ТЗ
+["Rust"] = "rbxassetid://5043539486",
+["Quack"] = "rbxassetid://6435400690",
+["Katana"] = "rbxassetid://7122613461",
+["Neverlose"] = "rbxassetid://18391691942",
+["Undertale"] = "rbxassetid://1471213022",
+["Jet Set Radio"] = "rbxassetid://97113622160405",
+["TF2 Critical"] = "rbxassetid://8255306220",
+["TF2 Frying Pan"] = "rbxassetid://18922477538",
+["TF2 Alternative"] = "rbxassetid://2868331684",
 }
-local HITS_SOUND_NAMES = { "None", "Skeet", "Sonic checkpoint", "Sonic.exe laugh", "Windows XP Error", "Minecraft Hit", "one sit nn dog", "Door Bell", "Duck", "Mgs", "Money", "Fart", "Meow", "Bell", "Metal", "Growl", "Brutal", "Sparkle", "Hehe" }
+-- 0.78: порядок списка для дропдаунов (39 + None): сначала ТЗ-звуки, потом VOMAGLA
+local HITS_SOUND_NAMES = {
+"None", "Minecraft Hit", "Minecraft XP", "Bonk", "Bell", "Bell (старый)",
+"Skeet", "Sonic checkpoint", "Sonic.exe laugh", "Windows XP Error",
+"one sit nn dog", "Door Bell", "Duck", "Mgs", "Money", "Fart", "Meow",
+"Metal", "Metal (старый)", "Growl", "Brutal", "Sparkle", "Hehe",
+"byebye", "Aray ko", "Osu", "Pop", "MLG", "Ouch", "Fire", "Rust",
+"Quack", "Katana", "Neverlose", "Undertale", "Jet Set Radio",
+"TF2 Critical", "TF2 Frying Pan", "TF2 Alternative",
+}
+-- 0.78 ТЗ 15: звук двойного убийства (как в VOMAGLA KillSound)
+local HITS_DOUBLE_KILL_ID = "rbxassetid://116907610084760"
 function hitsPlaySound(choice)
 local id = HITS_SOUND_IDS[choice]
+if not id or id == "" then
+-- 0.70 PROMPT-15: свой звук по ID (rbxassetid://...) — используется, если
+-- включён тумблер «свой звук» и поле не пустое
+if Hits.Custom and Hits.CustomId ~= "" then
+id = tostring(Hits.CustomId)
+end
+end
 if not id or id == "" then return end
 pcall(function()
 local s = Instance.new("Sound")
 s.SoundId = id
 s.Volume = Hits.Volume
+s.PlaybackSpeed = math.clamp(Hits.Pitch or 1, 0.1, 4) -- 0.70: питч
 s.Parent = HITS_SoundService
 s:Play()
 HITS_Debris:AddItem(s, 6)
 end)
+end
+-- 0.78 ТЗ 15: LOCAL KILL FLASH — ScreenGui+Frame на весь экран, tween
+-- затухания. Frame/Gui создаются ОДИН раз (правило 0.65 — НЕ в кадре);
+-- при убийстве только дёргается tween с актуальными цветом/длительностью.
+local kfFrame = nil
+local kfTween = nil
+pcall(function()
+local okK, kParent = pcall(function()
+return (gethui and gethui()) or game:GetService("CoreGui")
+end)
+if not okK or not kParent then
+kParent = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
+end
+pcall(function()
+local oldK = kParent:FindFirstChild("FUSTKillFlash")
+if oldK then oldK:Destroy() end
+end)
+local kfGui = Instance.new("ScreenGui")
+kfGui.Name = "FUSTKillFlash"
+kfGui.ResetOnSpawn = false
+kfGui.IgnoreGuiInset = true
+kfGui.DisplayOrder = 9996
+kfGui.Parent = kParent
+kfFrame = Instance.new("Frame")
+kfFrame.Name = "Flash"
+kfFrame.Size = UDim2.new(1, 0, 1, 0)
+kfFrame.Position = UDim2.new(0, 0, 0, 0)
+kfFrame.BorderSizePixel = 0
+kfFrame.BackgroundColor3 = Hits.FlashColor
+kfFrame.BackgroundTransparency = 1
+kfFrame.Visible = true
+kfFrame.ZIndex = 999
+kfFrame.Parent = kfGui
+end)
+function hitsFlashKill()
+if not Hits.KillFlash or not kfFrame then return end
+pcall(function()
+-- остановить прошлый tween (если вспышки идут подряд)
+if kfTween then
+pcall(function() kfTween:Pause() end)
+kfTween = nil
+end
+local dur = math.clamp(Hits.FlashDuration or 0.35, 0.1, 1.5)
+local transp = math.clamp(1 - (Hits.FlashBrightness or 0.6), 0.05, 1)
+kfFrame.BackgroundColor3 = Hits.FlashColor
+kfFrame.BackgroundTransparency = transp
+kfTween = game:GetService("TweenService"):Create(kfFrame,
+TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+{ BackgroundTransparency = 1 })
+kfTween:Play()
+end)
+end
+-- 0.78 ТЗ 15: DOUBLE KILL — 2+ убийства за 10 сек → DOUBLE звук (как в
+-- VOMAGLA KillSound: times-массив, не чаще раза в сек)
+local hitsKillTimes = {}
+local hitsLastDouble = 0
+function hitsDoubleKillCheck()
+if not Hits.DoubleKill then return end
+local now = os.clock()
+hitsKillTimes[#hitsKillTimes + 1] = now
+for i = #hitsKillTimes, 1, -1 do
+if now - hitsKillTimes[i] > 10 then table.remove(hitsKillTimes, i) end
+end
+if #hitsKillTimes >= 2 and now - hitsLastDouble > 1 then
+hitsLastDouble = now
+pcall(function()
+local s = Instance.new("Sound")
+s.SoundId = HITS_DOUBLE_KILL_ID
+s.Volume = Hits.Volume
+s.PlaybackSpeed = math.clamp(Hits.Pitch or 1, 0.1, 4)
+s.Parent = HITS_SoundService
+s:Play()
+HITS_Debris:AddItem(s, 6)
+end)
+journal("ХИТЫ: ДВОЙНОЕ УБИЙСТВО")
+end
 end
 local hmQueue = {}
 local HM_DIRS = { {1, 1}, {-1, 1}, {1, -1}, {-1, -1} }
@@ -2570,6 +3100,9 @@ if hitsLastHit[plr] and (now - hitsLastHit[plr]) <= 6 then
 if Hits.KillChoice ~= "None" then hitsPlaySound(Hits.KillChoice) end
 local root = char and char:FindFirstChild("HumanoidRootPart")
 if Hits.HM and root then hitsSpawnMarker(root.Position, true) end
+-- 0.78 ТЗ 15: LOCAL KILL FLASH + DOUBLE KILL
+hitsFlashKill()
+hitsDoubleKillCheck()
 journal("ХИТЫ: УБИЙСТВО " .. tostring(plr.DisplayName))
 end
 end)
@@ -2663,6 +3196,12 @@ Flag = "HitsHMColor",
 Default = Color3.new(1, 1, 1),
 Callback = function(c) Hits.HMColor = c end
 })
+-- 0.78 ТЗ 15: цвет убийства (поле было зашито — теперь настраивается)
+UIRegistry.HitsHMKillColor = HitsSection:Label("Хитмаркер: цвет убийства"):Colorpicker({
+Flag = "HitsHMKillColor",
+Default = Hits.KillColor,
+Callback = function(c) Hits.KillColor = c end
+})
 UIRegistry.HitsHMSize = HitsSection:Slider({
 Name = "Хитмаркер: размер",
 Flag = "HitsHMSize",
@@ -2673,12 +3212,46 @@ Max = 40,
 Decimals = 1,
 Callback = function(v) Hits.HMSize = v end
 })
+-- 0.78 ТЗ 15: толщина/время жизни хитмаркера (поля были зашиты =2/=1.2)
+UIRegistry.HitsHMThickness = HitsSection:Slider({
+Name = "Хитмаркер: толщина",
+Flag = "HitsHMThickness",
+Info = "Толщина линий креста хитмаркера (1-5). Было зашито 2.",
+Default = 2,
+Min = 1,
+Max = 5,
+Decimals = 0.5,
+Callback = function(v) Hits.HMThickness = v end
+})
+UIRegistry.HitsHMDuration = HitsSection:Slider({
+Name = "Хитмаркер: время жизни",
+Flag = "HitsHMDuration",
+Info = "Сколько секунд висит хитмаркер (0.5-6). Было зашито 1.2с.",
+Default = 1.2,
+Min = 0.5,
+Max = 6,
+Decimals = 0.1,
+Suffix = "с",
+Callback = function(v) Hits.HMDuration = v end
+})
 UIRegistry.HitsLog = HitsSection:Toggle({
 Name = "Хитлог (урон текстом)",
 Flag = "HitsLog",
 Info = "Снизу по центру строки: кто, сколько урона, сколько HP осталось, куда попал. Красным — убийство.",
 Default = false,
 Callback = function(state) Hits.Log = state end
+})
+-- 0.78 ТЗ 15: время жизни хитлога (поле было зашито =5)
+UIRegistry.HitsLogDuration = HitsSection:Slider({
+Name = "Хитлог: время жизни",
+Flag = "HitsLogDuration",
+Info = "Сколько секунд висит строка хитлога (1-15). Было зашито 5с.",
+Default = 5,
+Min = 1,
+Max = 15,
+Decimals = 0.5,
+Suffix = "с",
+Callback = function(v) Hits.LogDuration = v end
 })
 UIRegistry.HitsSound = HitsSection:Toggle({
 Name = "Звук попадания",
@@ -2711,6 +3284,114 @@ Max = 10,
 Decimals = 0.1,
 Callback = function(v) Hits.Volume = v end
 })
+-- 0.70 PROMPT-15: питч звука
+UIRegistry.HitsPitch = HitsSection:Slider({
+Name = "Питч звука (скорость)",
+Flag = "HitsPitch",
+Info = "Скорость воспроизведения звука: 1 — как есть, меньше — ниже/медленнее, больше — выше/быстрее (0.1-4).",
+Default = 1,
+Min = 0.1,
+Max = 4,
+Decimals = 0.05,
+Callback = function(v) Hits.Pitch = v end
+})
+-- 0.70 PROMPT-15: свой звук по ID
+UIRegistry.HitsCustom = HitsSection:Toggle({
+Name = "Свой звук по ID (вместо пресета)",
+Flag = "HitsCustom",
+Info = "Использует свой rbxassetid:// звук для попаданий и убийств вместо пресетов из списка.",
+Default = false,
+Callback = function(state) Hits.Custom = state end
+})
+UIRegistry.HitsCustomId = HitsSection:Textbox({
+Name = "Свой звук: ID",
+Placeholder = "rbxassetid://123456789",
+Flag = "HitsCustomId",
+Callback = function(v) Hits.CustomId = tostring(v or "") end
+})
+UIRegistry.HitsTest = HitsSection:Button({
+Name = "Тест: попадание (звук + хитмаркер)",
+Callback = function()
+pcall(hitsPlaySound, Hits.SoundChoice)
+-- хитмаркер в точке перед камерой
+pcall(function()
+local cam = Workspace.CurrentCamera
+if cam then
+local pos = (cam.CFrame * CFrame.new(0, 0, -12)).Position
+hitsSpawnMarker(pos, false)
+end
+end)
+journal("ХИТЫ: тест попадания «" .. tostring(Hits.SoundChoice) .. "»")
+end
+})
+-- 0.78 ТЗ 15: тест убийства (звук убийства + красный хитмаркер + ВСПЫШКА)
+UIRegistry.HitsTestKill = HitsSection:Button({
+Name = "Тест: убийство (звук + красный маркер + вспышка)",
+Callback = function()
+pcall(hitsPlaySound, Hits.KillChoice)
+pcall(function()
+local cam = Workspace.CurrentCamera
+if cam then
+local pos = (cam.CFrame * CFrame.new(0, 0, -12)).Position
+hitsSpawnMarker(pos, true)
+end
+end)
+-- вспышка показывается даже если тумблер выключен? НЕТ — тест уважает тумблер.
+-- Включи «Вспышка экрана при убийстве», чтобы увидеть её в тесте.
+pcall(hitsFlashKill)
+journal("ХИТЫ: тест убийства «" .. tostring(Hits.KillChoice) .. "» + вспышка (если тумблер вкл)")
+end
+})
+-- ==================== 0.78 ТЗ 15 — LOCAL KILL FLASH + DOUBLE KILL ====================
+HitsSection:Label("— ВСПЫШКА ЭКРАНА ПРИ УБИЙСТВЕ (ТЗ 15 «Local kill flash») —")
+UIRegistry.HitsKillFlash = HitsSection:Toggle({
+Name = "Вспышка экрана при убийстве",
+Flag = "HitsKillFlash",
+Info = "ВКЛ: при твоём убийстве весь экран вспыхивает цветом и плавно гаснет за «длительность». Frame создаётся один раз — E-19 чисто, FPS не трогает.",
+Default = false,
+Callback = function(state)
+Hits.KillFlash = state
+journal("ХИТЫ: ВСПЫШКА " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.HitsFlashColor = HitsSection:Label("Вспышка: цвет"):Colorpicker({
+Flag = "HitsFlashColor",
+Default = Hits.FlashColor,
+Callback = function(c) Hits.FlashColor = c end
+})
+UIRegistry.HitsFlashDuration = HitsSection:Slider({
+Name = "Вспышка: длительность",
+Flag = "HitsFlashDuration",
+Info = "Сколько секунд гаснет вспышка (0.1-1.5). Короткая — резкий «пик», длинная — плавное затухание.",
+Default = 0.35,
+Min = 0.1,
+Max = 1.5,
+Decimals = 0.05,
+Suffix = "с",
+Callback = function(v) Hits.FlashDuration = v end
+})
+UIRegistry.HitsFlashBrightness = HitsSection:Slider({
+Name = "Вспышка: яркость",
+Flag = "HitsFlashBrightness",
+Info = "Насколько яркая вспышка (0-1). 1 — полный цвет на весь экран, 0.3 — лёгкий оттенок.",
+Default = 0.6,
+Min = 0,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v) Hits.FlashBrightness = v end
+})
+HitsSection:Label("— ЗВУК ДВОЙНОГО УБИЙСТВА (как в VOMAGLA) —")
+UIRegistry.HitsDoubleKill = HitsSection:Toggle({
+Name = "Звук двойного убийства (2+ за 10с)",
+Flag = "HitsDoubleKill",
+Info = "ВКЛ: убил двух игроков за 10 секунд → играет особый DOUBLE-звук (rbxassetid://116907610084760, тот же что в VOMAGLA). Не чаще раза в секунду. Поверх обычного звука убийства.",
+Default = false,
+Callback = function(state)
+Hits.DoubleKill = state
+journal("ХИТЫ: ДВОЙНОЕ УБИЙСТВО ЗВУК " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+HitsSection:Label("0.78: 20 новых звуков (Minecraft XP, Bonk, Osu, TF2 ×3, Neverlose, Undertale и др. — итого 39 + свой ID), вспышка экрана при убийстве (цвет/длительность/яркость), звук двойного убийства, цвет/толщина/время жизни хитмаркера, время жизни хитлога, 2 тест-кнопки. ВСЕ настройки Hits теперь сохраняются в конфиг (раньше с 0.64 вообще не писались).")
 HitsSection:Label("Попадания считаются ТОЛЬКО по цели аимбота (держал цель в последние ~1.25 сек) — чужие драки не мешают. Звук убийства играет, если цель умерла в течение 6 сек после твоего попадания. Если игра поменяет свои ремоуты — хиты просто не сработают, без ошибок.")
 UIRegistry.AimDistance = AimSection:Slider({
 Name = "Дистанция аима",
@@ -3070,172 +3751,4 @@ FUST_FireUntil = math.max(FUST_FireUntil, now + 0.35)
 end
 else
 if now - AR_LastDriftAt > 0.25 then
-AR_DriftFrames = 0
-AR_Anchor = nil
-end
-end
-end
-AR_LastPitch = pitch
-if AR_Anchor then
-local err = pitch - AR_Anchor
-if err > 0.0006 then
-local rate = 0.2 + 0.4 * math.clamp(AntiRecoil.DriftStrength, 0, 1)
-local theta = math.asin(math.clamp(err * rate, -1, 1))
-camera.CFrame = camera.CFrame * CFrame.Angles(-theta, 0, 0)
-AR_LastPitch = camera.CFrame.LookVector.Y
-end
-end
-end)
-end
-function FUST_BindFireTool(tool)
-if tool == FUST_FireTool then
-return
-end
-if FUST_FireConns then
-for _, c in ipairs(FUST_FireConns) do
-pcall(function()
-c:Disconnect()
-end)
-end
-end
-FUST_FireConns = nil
-FUST_FireTool = tool
-if not tool then
-FUST_FireUntil = 0
-return
-end
-local conns = {}
-local function markFire()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-for _, c in ipairs(conns) do
-pcall(function()
-c:Disconnect()
-end)
-end
-return
-end
-FUST_FireUntil = os.clock() + 0.6
-end
-local function markStop()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-return
-end
-FUST_FireUntil = math.max(FUST_FireUntil, os.clock() + 0.3)
-end
-table.insert(conns, tool.Activated:Connect(markFire))
-table.insert(conns, tool.Deactivated:Connect(markStop))
-FUST_FireConns = conns
-end
-getgenv().FUST_ASCleanup = function()
-if FUST_FireConns then
-for _, c in ipairs(FUST_FireConns) do
-pcall(function()
-c:Disconnect()
-end)
-end
-end
-FUST_FireConns = nil
-FUST_FireTool = nil
-FUST_FireUntil = 0
-end
-function AS_Pass()
-local camera = Workspace.CurrentCamera
-local myChar = LocalPlayer.Character
-local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
-if FreeCam.Enabled then
-AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
-AS_LastLX, AS_LastLZ = nil, nil
-AS_AnchorLook, AS_SmoothPos = nil, nil
-AS_PitchFlips, AS_YawFlips = 0, 0
-return
-end
-if not (AntiShake.Enabled and camera and myTool) then
-AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
-AS_LastLX, AS_LastLZ = nil, nil
-AS_AnchorLook, AS_SmoothPos = nil, nil
-AS_PitchFlips, AS_YawFlips = 0, 0
-return
-end
-local aimBusy = os.clock() < AR_AimBusyUntil
-pcall(function()
-local cf = camera.CFrame
-local look = cf.LookVector
-local pos = cf.Position
-local now = os.clock()
-local firing = now < FUST_FireUntil
-if AntiShake.Roll and firing and math.abs(look.Y) < 0.999 then
-local roll = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
-if math.abs(roll) > math.rad(0.05) then
-camera.CFrame = CFrame.lookAt(pos, pos + look)
-cf = camera.CFrame
-end
-end
-if AntiShake.Position then
-if firing then
-if AS_SmoothPos and (pos - AS_SmoothPos).Magnitude < 1.5 then
-AS_SmoothPos = AS_SmoothPos:Lerp(pos, 0.35)
-camera.CFrame = CFrame.new(AS_SmoothPos) * (cf - cf.Position)
-cf = camera.CFrame
-else
-AS_SmoothPos = pos
-end
-else
-AS_SmoothPos = pos
-end
-else
-AS_SmoothPos = nil
-end
-if AS_LastRawPitch then
-local lx, lz = look.X, look.Z
-local hh = lx * lx + lz * lz
-local dp = look.Y - AS_LastRawPitch
-local dyaw = 0
-if AS_LastLX and hh > 0.04 and (AS_LastLX * AS_LastLX + AS_LastLZ * AS_LastLZ) > 0.04 then
-local cross = lx * AS_LastLZ - lz * AS_LastLX
-dyaw = math.asin(math.clamp(cross / hh, -1, 1))
-end
-if AntiShake.Oscillation and not aimBusy then
-local bandP = math.abs(dp) > 0.0001 and math.abs(dp) < math.rad(2.5)
-local bandY = math.abs(dyaw) > 0.0001 and math.abs(dyaw) < math.rad(2.5)
-local flipP = bandP and AS_LastDp ~= nil and math.abs(AS_LastDp) < math.rad(2.5) and ((dp > 0) ~= (AS_LastDp > 0))
-local flipY = bandY and AS_LastDy ~= nil and math.abs(AS_LastDy) < math.rad(2.5) and ((dyaw > 0) ~= (AS_LastDy > 0))
-if flipP then
-AS_PitchFlips = AS_PitchFlips + 1
-else
-AS_PitchFlips = 0
-end
-if flipY then
-AS_YawFlips = AS_YawFlips + 1
-else
-AS_YawFlips = 0
-end
-if (flipP or flipY) and firing then
-if not AS_AnchorLook then
-local back = cf
-if bandP then
-back = back * CFrame.Angles(-dp, 0, 0)
-end
-if bandY then
-back = back * CFrame.Angles(0, -dyaw, 0)
-end
-AS_AnchorLook = back.LookVector
-end
-AS_LastShakeAt = now
-FUST_FireUntil = math.max(FUST_FireUntil, now + 0.2)
-elseif not bandP and not bandY then
-if now - AS_LastShakeAt > 0.25 then
-AS_AnchorLook = nil
-end
-end
-if AS_AnchorLook and math.abs(AS_AnchorLook.Y) < 0.999 then
-local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
-if dotAng > math.rad(6) then
-AS_AnchorLook = nil
-elseif dotAng > 0.0006 then
-local target = CFrame.lookAt(cf.Position, cf.Position + AS_AnchorLook)
-camera.CFrame = cf:Lerp(target, 0.55)
-end
-end
-end
-AS_LastDp = dp
-AS_LastDy
+AR_Drif

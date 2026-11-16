@@ -1,505 +1,4 @@
- math.max(view.Y - h, 0))
-local dx = wantX - abs.X
-local dy = wantY - abs.Y
-if math.abs(dx) >= 1 or math.abs(dy) >= 1 then
-local p = fr.Position
-fr.Position = UDim2.new(p.X.Scale, p.X.Offset + dx, p.Y.Scale, p.Y.Offset + dy)
-end
-end)
-end
-do
-local function fustWatchCam(cam)
-if not cam then return end
-pcall(function()
-cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-task.wait(0.15)
-for i = #FUST_FloatKeep, 1, -1 do
-local fr = FUST_FloatKeep[i]
-if fr and fr.Parent then
-FUST_ClampIntoView(fr)
-else
-table.remove(FUST_FloatKeep, i)
-end
-end
-end)
-end)
-end
-fustWatchCam(Workspace.CurrentCamera)
-pcall(function()
-Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-fustWatchCam(Workspace.CurrentCamera)
-end)
-end)
-end
-
--- 0.39: КНОПКА-ПЕТУХ — меньше (32×32), иконка-эмблема, настраиваемый хоткей, скрытие
-PETUH_BTN_HIDDEN = false
-PETUH_MENU_KEY = Enum.KeyCode.RightControl
-local btn = Instance.new("ImageButton")
-btn.Name = "PetuhMenuToggle"
-btn.Image = PETUH_ICON_ASSET
-btn.ScaleType = Enum.ScaleType.Fit
-btn.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
-btn.BackgroundTransparency = 0.25
-btn.BorderSizePixel = 0
-btn.Size = UDim2.fromOffset(34, 34) -- было 52×52 — стало 34×34
-btn.Position = UDim2.new(1, -44, 0.5, -17)
-btn.Active = true
-btn.Selectable = false
-btn.AutoButtonColor = false
-btn.Parent = Library.Holder.Instance
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 8)
-corner.Parent = btn
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(255, 45, 45)
-stroke.Thickness = 1.5
-stroke.Transparency = 0.3
-stroke.Parent = btn
-local dragging = false
-local dragStart, startPos, startAbs -- 0.62: startAbs для клэмпа
-local moved = false
-btn.InputBegan:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-dragging = true
-moved = false
-dragStart = input.Position
-startPos = btn.Position
-local ab = btn.AbsolutePosition -- 0.62: клэмп кнопки в экран
-startAbs = Vector2.new(ab.X, ab.Y)
-end
-end)
-UserInputService.InputChanged:Connect(function(input)
-if dragging
-and (input.UserInputType == Enum.UserInputType.MouseMovement
-or input.UserInputType == Enum.UserInputType.Touch) then
-local delta = input.Position - dragStart
-if delta.Magnitude > 8 then
-moved = true
-end
--- 0.62: клэмп — кнопку-петух НЕ утащить за экран
-local cam = Workspace.CurrentCamera
-local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
-local bw = btn.AbsoluteSize.X
-local bh = btn.AbsoluteSize.Y
-local wantX = math.clamp(startAbs.X + delta.X, 0, math.max(view.X - bw, 0))
-local wantY = math.clamp(startAbs.Y + delta.Y, 0, math.max(view.Y - bh, 0))
-btn.Position = UDim2.new(
-startPos.X.Scale, startPos.X.Offset + (wantX - startAbs.X),
-startPos.Y.Scale, startPos.Y.Offset + (wantY - startAbs.Y)
-)
-end
-end)
-UserInputService.InputEnded:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-if dragging and not moved then
-pcall(function()
-Window:SetOpen(not Window.IsOpen)
-end)
-end
-dragging = false
-end
-end)
--- 0.39: настраиваемый хоткей меню + скрытие иконки
-getgenv().FUST_MenuKeyConn = UserInputService.InputBegan:Connect(function(input, gp)
-if gp then return end
-if input.KeyCode == PETUH_MENU_KEY then
-pcall(function()
-Window:SetOpen(not Window.IsOpen)
-end)
-end
-end)
-function petuhSetBtnHidden(state)
-PETUH_BTN_HIDDEN = state
-btn.Visible = not state
-journal("КНОПКА-ПЕТУХ " .. (state and "СКРЫТА (только хоткей)" or "ВИДНА"))
-end
--- экспортируем btn для UI toggle
-getgenv().FUST_PetuhBtn = btn
-FUST_FloatKeepAdd(btn) -- 0.62: возврат кнопки в экран при повороте
--- 0.55: НАСТРОЙКИ И МЕЙН ОБЪЕДИНЕНЫ В ОДНУ СТРАНИЦУ. Сначала создаём
--- страницу Main, затем секции старой Settings (Кнопка меню / Оформление /
--- Конфиги) создаются ПРЯМО НА НЕЙ — отдельная страница Settings исчезла.
-ICON_SETTINGS = "rbxassetid://80758916183665"
-ICON_COMBAT = "rbxassetid://87563802520297"
-ICON_VISUALS = "rbxassetid://100033680381365"
-UIRegistry = {}
-Window:Group("Главное")
-MainPage = Window:Page({ Name = "Main", Icon = ICON_SETTINGS })
-pcall(function()
-Library:CreateSettingsPage(Window, nil, MainPage)
-end)
-UI_ERRORS = {}
-function uiStep(stepName, fn)
-local ok, err = pcall(fn)
-if ok then
-print("[FUST][UI] блок собран: " .. stepName)
-else
-warn("[FUST][UI] ОШИБКА БЛОКА '" .. stepName .. "': " .. tostring(err))
-pcall(function()
-journal("ОШИБКА UI '" .. stepName .. "': " .. tostring(err))
-end)
-table.insert(UI_ERRORS, stepName .. ": " .. tostring(err))
-end
-end
--- 0.55: ICON_*/UIRegistry/MainPage созданы ВЫШЕ (слияние
--- Main + Settings в одну страницу «Main»).
-FreeCam = { Enabled = false, Speed = 100, AutoFly = false, HookKeys = false, PanelVisible = true }
-freecamEnable = function() end
-freecamDisable = function() end
--- 0.50: ФРИКАМ ВЕРНУЛСЯ. Источник: universal_freecam_v13 (open source,
--- panchooo677/5v5vb5) — адаптация под «Пьяный Петух»:
---   + вызывается из нашего меню (страница «Фрикам»), панель можно скрыть;
---   + кейбинды: вкл/выкл, скорость +/− (сменяемые в меню);
---   + красно-чёрная тема вместо бирюзовой;
---   + синхронизация FreeCam.Enabled с аим-лупом и анти-тряской;
---   + сессия-гард (пере-запуск скрипта глушит старый фрикам);
---   + hookfunction-подмена IsKeyDown ВЫКЛЮЧЕНА по умолчанию — хук-методы
---     детектятся хорошим анти-читом мгновенно (включается тумблером
---     «на свой страх»);
---   + при открытом текстовом поле (вайтлист) клавиши НЕ перехватываются.
-FC_TouchSens = 0.35
-FC_MouseSens = 0.20
-FC_RememberPos = false
-fcSetEnabled = function() end
-fcSpeedStep = function() end
-fcSetSpeed = function() end
-fcSetPanelVisible = function() end
-local fcOK, fcErr = pcall(function()
-local FC_TS = game:GetService("TweenService")
-local FC_CAS = game:GetService("ContextActionService")
-local FC_SGui = game:GetService("StarterGui")
-local fcActive = false
-local flySpeed = FreeCam.Speed
-local minSpeed, maxSpeed, speedStep = 10, 1000, 25
-local camYaw, camPitch = 0, 0
-local camPos = Vector3.zero
-local SINK_PRIORITY = 2000000
-local savedPos, savedPitch, savedYaw = nil, nil, nil
--- 0.56 (E-19, БАН «WALKSPEED 1000»): заморозка персонажа удалена ПОЛНОСТЬЮ.
--- Фрикам больше НЕ пишет ни одного свойства персонажа: ни Anchored, ни
--- CFrame, ни скоростей. Управление просто отключается — персонаж стоит как
--- обычный игрок. Телепорт персонажа удалён ещё в 0.55. Летает только камера.
-local controls = nil
-pcall(function()
-local ps = LocalPlayer:WaitForChild("PlayerScripts", 2)
-if ps then
-local pm = ps:FindFirstChild("PlayerModule")
-if pm then
-controls = require(pm):GetControls()
-end
-end
-end)
-local moveTouchId, lookTouchId = nil, nil
-local joystickCenter, joystickVector = Vector2.zero, Vector2.zero
-local joystickMaxRadius = 50
--- 0.57 (E-22): +SPACE/LEFT CTRL (вверх/вниз) и СТРЕЛКИ (обзор). Канал CAS
--- мог не доставлять клавиши на Xeno — добавлен резервный опрос IsKeyDown.
-local keysDown = { W = false, A = false, S = false, D = false, E = false, Q = false, Space = false, LCtrl = false, Up = false, Down = false, Left = false, Right = false, LeftShift = false }
-local interceptedKeyCodes = {
-[Enum.KeyCode.W] = "W", [Enum.KeyCode.A] = "A", [Enum.KeyCode.S] = "S",
-[Enum.KeyCode.D] = "D", [Enum.KeyCode.E] = "E", [Enum.KeyCode.Q] = "Q",
-[Enum.KeyCode.Space] = "Space", [Enum.KeyCode.LeftControl] = "LCtrl",
-[Enum.KeyCode.Up] = "Up", [Enum.KeyCode.Down] = "Down",
-[Enum.KeyCode.Left] = "Left", [Enum.KeyCode.Right] = "Right",
-[Enum.KeyCode.LeftShift] = "LeftShift", [Enum.KeyCode.RightShift] = "LeftShift",
-}
-local fcHookInstalled = false
-local function fcInstallHook()
-if fcHookInstalled or not FreeCam.HookKeys then return end
-pcall(function()
-if hookfunction and typeof(hookfunction) == "function" then
-local oldIsKeyDown
-oldIsKeyDown = hookfunction(UserInputService.IsKeyDown, function(self, key)
-if fcActive and (interceptedKeyCodes[key] or key == Enum.KeyCode.Space) then
-return false
-end
-return oldIsKeyDown(self, key)
-end)
-fcHookInstalled = true
-journal("ФРИКАМ: hookfunction IsKeyDown установлен (РИСК АНТИ-ЧИТ)")
-end
-end)
-end
-local renderConnection = nil
-local inputBeganConnection = nil
-local inputChangedConnection = nil
-local inputEndedConnection = nil
-local activeTweens = {}
-local function runSafeTween(id, target, tweenInfo, properties)
-if activeTweens[id] then
-activeTweens[id]:Cancel()
-activeTweens[id] = nil
-end
-local tween = FC_TS:Create(target, tweenInfo, properties)
-activeTweens[id] = tween
-tween.Completed:Connect(function()
-if activeTweens[id] == tween then
-activeTweens[id] = nil
-end
-end)
-tween:Play()
-return tween
-end
-local okParent, uiParent = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
-if not okParent or not uiParent then
-uiParent = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
-end
--- 0.50: пере-запуск скрипта — глушим СТАРЫЙ фрикам (его панель, коннекты,
--- якорь персонажа), иначе два фрикама дерутся за камеру
-if getgenv().FUST_FreeCamCleanup then
-pcall(getgenv().FUST_FreeCamCleanup)
-end
-pcall(function()
-local old = uiParent:FindFirstChild("FUSTFreeCam")
-if old then old:Destroy() end
-end)
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "FUSTFreeCam"
-screenGui.ResetOnSpawn = false
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-pcall(function() screenGui.Parent = uiParent end)
-if not screenGui.Parent then
-screenGui.Parent = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-end
--- красно-чёрное стекло
-local FC_RED = Color3.fromRGB(255, 45, 45)
-local FC_RED_DIM = Color3.fromRGB(150, 20, 20)
-local FC_DARK = Color3.fromRGB(16, 10, 10)
-local function applyLiquidGlass(guiObject, bgTransparency, bgColor, strokeColor, pillRadius)
-guiObject.BackgroundColor3 = bgColor or FC_DARK
-guiObject.BackgroundTransparency = bgTransparency or 0.28
-guiObject.BorderSizePixel = 0
-local corner = Instance.new("UICorner")
-corner.CornerRadius = pillRadius or UDim.new(1, 0)
-corner.Parent = guiObject
-local stroke = Instance.new("UIStroke")
-stroke.Thickness = 1.4
-stroke.Color = strokeColor or FC_RED
-stroke.Transparency = 0.35
-stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-stroke.Parent = guiObject
-local grad = Instance.new("UIGradient")
-grad.Rotation = 45
-grad.Color = ColorSequence.new({
-ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
-ColorSequenceKeypoint.new(0.4, Color3.fromRGB(190, 120, 120)),
-ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 200, 200)),
-})
-grad.Transparency = NumberSequence.new({
-NumberSequenceKeypoint.new(0.0, 0.05),
-NumberSequenceKeypoint.new(0.5, 0.35),
-NumberSequenceKeypoint.new(1.0, 0.15),
-})
-grad.Parent = guiObject
-return stroke
-end
-local function bindButtonBounce(btn, baseScale)
-baseScale = baseScale or 1
-local scale = Instance.new("UIScale")
-scale.Scale = baseScale
-scale.Parent = btn
-btn.MouseButton1Down:Connect(function()
-runSafeTween(btn, scale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-Scale = baseScale * 0.92,
-})
-end)
-btn.MouseButton1Up:Connect(function()
-runSafeTween(btn, scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-Scale = baseScale,
-})
-end)
-end
-local joystickFrame = Instance.new("Frame")
-joystickFrame.Name = "DynamicJoystick"
-joystickFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-joystickFrame.Size = UDim2.new(0, 110, 0, 110)
-joystickFrame.Position = UDim2.new(0, 0, 0, 0)
-joystickFrame.Visible = false
-joystickFrame.Parent = screenGui
-applyLiquidGlass(joystickFrame, 0.45, FC_DARK, FC_RED, UDim.new(1, 0))
-local joystickKnob = Instance.new("Frame")
-joystickKnob.Name = "Knob"
-joystickKnob.AnchorPoint = Vector2.new(0.5, 0.5)
-joystickKnob.Size = UDim2.new(0, 46, 0, 46)
-joystickKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
-joystickKnob.Parent = joystickFrame
-applyLiquidGlass(joystickKnob, 0.20, Color3.fromRGB(40, 16, 16), Color3.fromRGB(255, 255, 255), UDim.new(1, 0))
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "ToggleBtn"
-toggleBtn.Size = UDim2.new(0, 110, 0, 40)
-toggleBtn.Position = UDim2.new(1, -125, 0.22, 0)
-toggleBtn.Text = "CAM: OFF"
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.TextSize = 13
-toggleBtn.TextColor3 = Color3.fromRGB(245, 235, 235)
-toggleBtn.Active = true
-toggleBtn.AutoButtonColor = false
-toggleBtn.Parent = screenGui
-local toggleStroke = applyLiquidGlass(toggleBtn, 0.28, Color3.fromRGB(24, 10, 10))
-bindButtonBounce(toggleBtn)
--- 0.62: кнопка CAM — свой драг с КЛЭМПОМ в экран (мышь + палец).
--- Legacy Draggable убран: на телефоне не работал и позволял утащить
--- кнопку за край экрана. Тап без движения = открыть/скрыть меню фрикама.
-do
-local fcbDragging = false
-local fcbDragStart, fcbStartPos, fcbStartAbs
-toggleBtn.InputBegan:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-fcbDragging = true
-FC_BTN_DRAGGED = false
-fcbDragStart = input.Position
-fcbStartPos = toggleBtn.Position
-local ab = toggleBtn.AbsolutePosition
-fcbStartAbs = Vector2.new(ab.X, ab.Y)
-end
-end)
-UserInputService.InputChanged:Connect(function(input)
-if fcbDragging
-and (input.UserInputType == Enum.UserInputType.MouseMovement
-or input.UserInputType == Enum.UserInputType.Touch) then
-local delta = input.Position - fcbDragStart
-if delta.Magnitude > 8 then
-FC_BTN_DRAGGED = true
-end
-local cam = Workspace.CurrentCamera
-local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
-local bw = toggleBtn.AbsoluteSize.X
-local bh = toggleBtn.AbsoluteSize.Y
-local wantX = math.clamp(fcbStartAbs.X + delta.X, 0, math.max(view.X - bw, 0))
-local wantY = math.clamp(fcbStartAbs.Y + delta.Y, 0, math.max(view.Y - bh, 0))
-toggleBtn.Position = UDim2.new(
-fcbStartPos.X.Scale, fcbStartPos.X.Offset + (wantX - fcbStartAbs.X),
-fcbStartPos.Y.Scale, fcbStartPos.Y.Offset + (wantY - fcbStartAbs.Y)
-)
-end
-end)
-UserInputService.InputEnded:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-fcbDragging = false
-end
-end)
-end
-FUST_FloatKeepAdd(toggleBtn) -- 0.62: возврат кнопки CAM в экран при повороте
-local hudFrame = Instance.new("Frame")
-hudFrame.Name = "GlassHUD"
-hudFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-hudFrame.Size = UDim2.new(0, 178, 0, 252) -- 0.59: выше — строка мульти-точек (< > листать) + кнопка DEL POS
-hudFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-hudFrame.Visible = false
-hudFrame.Active = true
-hudFrame.ClipsDescendants = false
-hudFrame.Parent = screenGui
-applyLiquidGlass(hudFrame, 0.25, FC_DARK, Color3.fromRGB(255, 255, 255), UDim.new(0, 20))
--- 0.51 FIX (E-16): CanvasGroup заменён на Frame — на слабых мобильных GPU
--- CanvasGroup держит отдельный рендер-таргет, риск чёрного экрана/краша.
-local hudInner = Instance.new("Frame")
-hudInner.Name = "Canvas"
-hudInner.Size = UDim2.new(1, 0, 1, 0)
-hudInner.BackgroundTransparency = 1
-hudInner.Parent = hudFrame
-local hudScale = Instance.new("UIScale")
-hudScale.Scale = 1
-hudScale.Parent = hudFrame
-local speedBar = Instance.new("Frame")
-speedBar.Name = "SpeedBar"
-speedBar.Size = UDim2.new(0.9, 0, 0, 32)
-speedBar.Position = UDim2.new(0.05, 0, 0, 66) -- 0.55: фиксированная позиция в новом меню
-speedBar.BackgroundTransparency = 1
-speedBar.Parent = hudInner
-local speedMinus = Instance.new("TextButton")
-speedMinus.Name = "Minus"
-speedMinus.Size = UDim2.new(0, 32, 0, 32)
-speedMinus.Position = UDim2.new(0, 0, 0, 0)
-speedMinus.Text = "-"
-speedMinus.Font = Enum.Font.GothamBold
-speedMinus.TextSize = 16
-speedMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
-speedMinus.AutoButtonColor = false
-speedMinus.Parent = speedBar
-applyLiquidGlass(speedMinus, 0.22, Color3.fromRGB(50, 18, 18))
-bindButtonBounce(speedMinus)
-local speedLabel = Instance.new("TextLabel")
-speedLabel.Name = "Label"
-speedLabel.Size = UDim2.new(1, -74, 1, 0)
-speedLabel.Position = UDim2.new(0, 37, 0, 0)
-speedLabel.BackgroundTransparency = 1
-speedLabel.Text = "SPD: " .. tostring(flySpeed)
-speedLabel.Font = Enum.Font.GothamBold
-speedLabel.TextSize = 13
-speedLabel.TextColor3 = Color3.fromRGB(255, 235, 235)
-speedLabel.Parent = speedBar
-local speedPlus = Instance.new("TextButton")
-speedPlus.Name = "Plus"
-speedPlus.Size = UDim2.new(0, 32, 0, 32)
-speedPlus.Position = UDim2.new(1, -32, 0, 0)
-speedPlus.Text = "+"
-speedPlus.Font = Enum.Font.GothamBold
-speedPlus.TextSize = 16
-speedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
-speedPlus.AutoButtonColor = false
-speedPlus.Parent = speedBar
-applyLiquidGlass(speedPlus, 0.22, Color3.fromRGB(50, 18, 18))
-bindButtonBounce(speedPlus)
-local function bindHoldStep(button, delta)
-local isHolding = false
-local function applyStep()
-flySpeed = math.clamp(flySpeed + delta, minSpeed, maxSpeed)
-FreeCam.Speed = flySpeed
-speedLabel.Text = "SPD: " .. tostring(flySpeed)
-end
-button.MouseButton1Down:Connect(function()
-isHolding = true
-applyStep()
-task.delay(0.3, function()
-while isHolding do
-applyStep()
-task.wait(0.06)
-end
-end)
-end)
-local function release()
-isHolding = false
-end
-button.MouseButton1Up:Connect(release)
-button.MouseLeave:Connect(release)
-end
-bindHoldStep(speedMinus, -speedStep)
-bindHoldStep(speedPlus, speedStep)
--- 0.55: ПАНЕЛЬ CAM = МЕНЮ ФРИКАМА. Состав (по приказу):
---   крестик «X» в ПРАВОМ ВЕРХНЕМ углу — скрыть меню;
---   FLY — вкл/выкл полёта (полёт больше НЕ на тапе по кнопке CAM!);
---   скорость −/+ (как была); SAVE POS — сохранить позицию;
---   TP CAM TO POS — телепорт КАМЕРЫ в сохранённую точку.
--- Кнопку «TELEPORT TO CAM» (телепорт ПЕРСОНАЖА к камере) УДАЛИЛИ.
-local titleLbl = Instance.new("TextLabel")
-titleLbl.Name = "Title"
-titleLbl.Size = UDim2.new(1, -70, 0, 22)
-titleLbl.Position = UDim2.new(0, 8, 0, 4)
-titleLbl.BackgroundTransparency = 1
-titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 13
-titleLbl.TextColor3 = Color3.fromRGB(255, 120, 120)
-titleLbl.Text = "ФРИКАМ"
-titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-titleLbl.Parent = hudInner
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "CloseBtn"
-closeBtn.Size = UDim2.new(0, 24, 0, 24)
-closeBtn.Position = UDim2.new(1, -30, 0, 4)
-closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
-closeBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
-closeBtn.AutoButtonColor = false
-closeBtn.Parent = hudInner
-applyLiquidGlass(closeBtn, 0.20, Color3.fromRGB(45, 12, 12), FC_RED)
-bindButtonBounce(closeBtn)
-local flyBtn = Instance.new("TextButton")
+ocal flyBtn = Instance.new("TextButton")
 flyBtn.Name = "FlyBtn"
 flyBtn.Size = UDim2.new(0.9, 0, 0, 28)
 flyBtn.Position = UDim2.new(0.05, 0, 0, 32)
@@ -1420,16 +919,79 @@ DistanceScale = true,
 TeamCheck = false, 
 VisCheck = false, 
 VisHitbox = false, 
+SafeZone = false, -- 0.72: метка «СЕЙФ-ЗОНА» (перенос из VOMAGLA)
+-- 0.80 ТЗ 4 — добор всех хвостов Player ESP:
+BoxStyle = "Полный", -- «Полный» (рамка-прямоугольник) / «Углы» (8 скобок, как Corner в VOMAGLA)
+BoxFill = false, -- 2D-заливка бокса
+BoxFillTransparency = 0.8, -- прозрачность заливки 0.3..1
+Skeleton = false, -- скелет на игроках (пул 16 линий, кэш 4 Гц, максимум ESP_SKEL_PLAYERS)
+ArmorBar = false, -- бар брони (чтение атрибутов Armor/BodyArmor — только чтение)
+NameMode = "Логин", -- «Логин» (player.Name) / «Отображаемое» (DisplayName)
+ItemAmmo = false, -- патроны в подписи предмета игрока («AK · 25/30»)
+PlayerFlags = false, -- флаги ИДЁТ/ПРЫГ/ПЛЫВ справа от бокса
+TargetHighlight = false, -- красная рамка вокруг цели аимбота
+HideBehindWall = false, -- VisCheck: СКРЫТЬ за стеной (вместо окраски серым)
+IgnoreDowned = false, -- не рисовать игроков в состоянии downed (атрибуты)
+TextSize = 14, -- базовый размер текста 8..20 (автоскейл по дистанции поверх)
+UpdateRate = "Каждый кадр", -- «Каждый кадр» / «30 Гц» / «20 Гц» / «10 Гц»
+Thickness = 1, -- толщина линий/рамки (0 = авто как раньше)
+BoxTransparency = 0, -- прозрачность рамки 0..1
+Font = "Обычный (Plex)", -- «Обычный (Plex)» / «Код (Monospace)» / «Пиксельный (Pico)»
 },
 ESPColors = {
 Box = Color3.fromRGB(0, 255, 255),
+Name = Color3.fromRGB(255, 255, 255), -- 0.80: отдельные цвета (ТЗ «Custom colors»)
+Distance = Color3.fromRGB(210, 210, 215),
+Health = nil, -- nil = цвет хелсбара как раньше (красно-зелёный градиент)
+Skeleton = Color3.fromRGB(255, 255, 255),
 },
-Hitbox = { Enabled = false, Size = 5, Transparency = 0.7 },
+Hitbox = { Enabled = false, Size = 5, Transparency = 0.7, VisOnly = false }, -- 0.76: VisOnly — wallcheck на хитбоксе
 FullBright = false,
 NoDecoration = false,
 NoGrass = false,
 NoFog = false,
-Bullets = { Enabled = false, Style = "Луч", Color = Color3.fromRGB(255, 255, 255), TextureID = "rbxassetid://12781852245", Width = 1.5, Transparency = 0, LifeTime = 0.5, TeamCheck = true },
+-- 0.77 ТЗ 13 (Bullet Tracers full): 23 новых поля. Existing: Enabled/Style/
+-- Color/TextureID/Width/Transparency/LifeTime/TeamCheck (8). Новые: gradient/
+-- taper/glow/rainbow/pulse/curve/wave/dash/segments/limit/range/impact/ballistic.
+Bullets = {
+Enabled = false, Style = "Луч", Color = Color3.fromRGB(255, 255, 255),
+TextureID = "rbxassetid://12781852245", Width = 1.5, Transparency = 0,
+LifeTime = 0.5, TeamCheck = true,
+-- 0.77 gradient
+Gradient = false,
+StartColor = Color3.fromRGB(255, 255, 255),
+EndColor = Color3.fromRGB(255, 80, 80),
+-- 0.77 taper (start/end width)
+Taper = false,
+StartWidth = 2.0,
+EndWidth = 0.5,
+-- 0.77 glow (LightEmission=1)
+Glow = false,
+-- 0.77 rainbow
+Rainbow = false,
+RainbowSpeed = 2,
+-- 0.77 pulse
+Pulse = false,
+PulseSpeed = 2,
+-- 0.77 curve/wave params (helix/wave styles)
+CurveSize = 4,
+WaveFreq = 4,
+-- 0.77 dash fill (dashed style)
+DashFill = 0.5,
+-- 0.77 path segments (multi-segment styles)
+Segments = 12,
+-- 0.77 tracer limit + range
+Limit = 12,
+Range = 1000,
+-- 0.77 impacts
+ImpactDots = false,
+ImpactRings = false,
+ImpactSize = 6,
+ImpactColor = Color3.fromRGB(255, 255, 100),
+ImpactLifetime = 0.5,
+-- 0.77 ballistic preview
+BallisticPreview = false,
+},
 NPC = {
 ESP = false,
 CatGuards = true, 
@@ -1450,6 +1012,10 @@ HitboxSize = 5,
 HitboxTransparency = 0.7,
 HitboxAnimals = false, 
 HitboxSleepers = false, 
+-- 0.80 ТЗ 7 — хвосты NPC ESP:
+VisOnly = false, -- wallcheck: прятать НПС за стеной (espVisState, кэш 0.2с)
+LabelLimit = 25, -- лимит одновременно рисуемых подписей 5..50
+TextSize = 14, -- базовый размер текста 8..20 (автоскейл поверх)
 },
 HUD = {
 Enabled = true,
@@ -1468,6 +1034,7 @@ Position = nil, -- {X=0.0..1.0, Y=0.0..1.0} — сохранённая пози�
 Pinned = false, -- 0.60: заморозка — нельзя перетаскивать
 ShowWeapon = false, -- 0.67: строка «Оружие и патроны» в HUD
 AmmoWarn = 5, -- 0.67: порог «мало патронов» (строка краснеет)
+ShowAmmoType = true, -- 0.79 ТЗ 16: тип патронов в строке оружия
 },
 Loot = {
 Enabled = false,
@@ -1488,8 +1055,76 @@ MaxDistance = 800,
 Chams = false, 
 },
 }
+-- 0.73 WORLD ESP (ТЗ 5): подписи на предметах мира. ГЛОБАЛЬНАЯ таблица
+-- состояния (как RES/TR/LAY в блоке Extra), а НЕ поле S — код ссылается
+-- на WESP напрямую. Стоит ЗДЕСЬ (до секций меню), потому что колбэки
+-- дропдауна категорий дёргаются при СОЗДАНИИ UI (Default триггерит Set);
+-- движок и скан лежат ниже, в блоке «FUST_Extra» (после Resource ESP).
+WESP = {
+Enabled = false,
+Cats = { -- какие категории показывать (мульти-дропдаун)
+Dropped = true, -- выпавшие предметы (в т.ч. Tool'ы на земле)
+Hemp = true, -- ткань / конопля
+BodyBag = true, -- мешки для трупов / трупы
+Container = true, -- контейнеры
+Node = true, -- узлы руд (камень/металл/сера)
+Crate = true, -- ящики
+Barrel = true, -- бочки
+Sleeping = true, -- спальники
+},
+Name = true, -- имя объекта в подписи
+Distance = true, -- дистанция в подписи
+Range = 400, -- дальность отрисовки/скана
+TextSize = 12, -- размер подписи (ТЗ: label size)
+MaxLabels = 50, -- лимит подписей (ТЗ: max label count)
+Smooth = 0.35, -- плавность движения подписи (ТЗ: smoother movement);
+-- 1 = мгновенно как раньше, меньше = мягче (эксп. лерп за кадр)
+Box = false, -- 0.80 ТЗ 5: бокс (рамка) на объектах мира — цвет категории
+}
 LOOT_COLOR = Color3.fromRGB(255, 70, 255)
 LOOTC_COLOR = Color3.fromRGB(255, 210, 0)
+-- 0.73 WORLD ESP: категории ТЗ 5, их подписи в меню, цвета и паттерны.
+-- Порядок ключей = порядок проверки (специфичные раньше общих):
+-- спальник/труп/ткань/бочка/ящик/контейнер → выпавшие → узлы (самые широкие).
+WESP_CAT_KEYS = {
+"Dropped", "Hemp", "BodyBag", "Container", "Node", "Crate", "Barrel", "Sleeping",
+}
+WESP_CAT_ITEMS = { -- отображаемые имена в дропдауне (в том же порядке)
+"Выпавшие предметы", "Ткань/конопля", "Мешки/трупы", "Контейнеры",
+"Узлы руд", "Ящики", "Бочки", "Спальники",
+}
+WESP_CAT_NAMES = { -- короткая подпись категории на объекте
+Dropped = "Предмет",
+Hemp = "Ткань",
+BodyBag = "Труп",
+Container = "Контейнер",
+Node = "Узел",
+Crate = "Ящик",
+Barrel = "Бочка",
+Sleeping = "Спальник",
+}
+WESP_COLORS = {
+Dropped = Color3.fromRGB(255, 170, 0),
+Hemp = Color3.fromRGB(120, 255, 120),
+BodyBag = Color3.fromRGB(255, 70, 255),
+Container = Color3.fromRGB(255, 210, 0),
+Node = Color3.fromRGB(170, 170, 170),
+Crate = Color3.fromRGB(0, 200, 255),
+Barrel = Color3.fromRGB(255, 120, 60),
+Sleeping = Color3.fromRGB(120, 180, 255),
+}
+-- матч по lower-имени объекта, plain find (без regex — как весь лут/ресурсы)
+WESP_PATTERNS = {
+Sleeping = { "sleeping bag", "sleepingbag", "sleep bag", "sleepbag", "спальн", "спальник", "спалник" },
+BodyBag = { "body bag", "bodybag", "труп", "corpse", "dead body", "deadbody", "мертв", "мёртв", "loot bag", "lootbag" },
+Hemp = { "hemp", "конопл", "ткан", "cloth", "cotton", "хлоп" },
+Barrel = { "barrel", "бочк" },
+Crate = { "crate", "ящик", "chest", "сундук", "lootbox" },
+Container = { "container", "контейнер", "storage", "stash", "тайник", "хранил" },
+Dropped = { "dropped", "drop", "pickup", "выпав", "подобр" },
+Node = { "node", "stone", "rock", "boulder", "ore", "metal", "sulfur", "sulphur",
+"камен", "скал", "булыжн", "руд", "металл", "желез", "сера", "серн" },
+}
 CollectionService = game:GetService("CollectionService")
 NPC_COLOR = Color3.fromRGB(255, 145, 0) 
 NPC_CAT_COLORS = {
@@ -1787,6 +1422,225 @@ Callback = function(c)
 ESPItemColor = c
 end
 })
+-- 0.72: метка сейф-зоны (перенос из VOMAGLA; заказ: «если тип в сейве — отображать»)
+UIRegistry.ESPSafeZone = EspSection:Toggle({
+Name = "ESP: метка сейф-зоны",
+Flag = "ESPSafeZone",
+Info = "Зелёная метка «СЕЙФ-ЗОНА» под боксом игрока, если он в безопасной зоне (как в VOMAGLA). Проверка: атрибуты SafeZone/Protected и др. на игроке + зоны из папок SafeZones/BuildingBlockedZones. Только чтение, в игру ничего не пишет.",
+Default = false,
+Callback = function(state)
+S.ESP.SafeZone = state
+journal("СЕЙФ-ЗОНА МЕТКА " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+-- ===== 0.80 ТЗ 4: ХВОСТЫ PLAYER ESP (добор всех пунктов) =====
+UIRegistry.ESPBoxStyle = EspSection:Dropdown({
+Name = "Стиль бокса",
+Flag = "ESPBoxStyle",
+Items = { "Полный", "Углы" },
+Default = "Полный",
+Info = "ТЗ: Corner boxes — «Полный» (рамка-прямоугольник) или «Углы» (8 скобок по 30% длины, как Corner в VOMAGLA — меньше палева на скринах).",
+Callback = function(v)
+S.ESP.BoxStyle = tostring(v)
+end
+})
+UIRegistry.ESPBoxFill = EspSection:Toggle({
+Name = "Заливка бокса (2D)",
+Flag = "ESPBoxFill",
+Info = "ТЗ: Box fill — полупрозрачная заливка под рамкой. Прозрачность — слайдер ниже.",
+Default = false,
+Callback = function(state)
+S.ESP.BoxFill = state
+end
+})
+UIRegistry.ESPBoxFillTr = EspSection:Slider({
+Name = "Заливка: прозрачность",
+Flag = "ESPBoxFillTr",
+Default = 0.8,
+Min = 0.3,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v)
+S.ESP.BoxFillTransparency = v
+end
+})
+UIRegistry.ESPBoxTr = EspSection:Slider({
+Name = "Рамка: прозрачность",
+Flag = "ESPBoxTr",
+Default = 0,
+Min = 0,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v)
+S.ESP.BoxTransparency = v
+end
+})
+UIRegistry.ESPThickness = EspSection:Slider({
+Name = "Толщина линий/рамки",
+Flag = "ESPThickness",
+Default = 1,
+Min = 0,
+Max = 3,
+Decimals = 0.25,
+Info = "ТЗ: Thickness — толщина бокса/скелета/трассера ESP. 0 = авто (как раньше: по дистанции).",
+Callback = function(v)
+S.ESP.Thickness = v
+end
+})
+UIRegistry.ESPFont = EspSection:Dropdown({
+Name = "Шрифт подписей",
+Flag = "ESPFont",
+Items = { "Обычный (Plex)", "Код (Monospace)", "Пиксельный (Pico)" },
+Default = "Обычный (Plex)",
+Info = "ТЗ: Font — обычный / кодовый (Monospace, ровные цифры) / пиксельный (Pico, ретро).",
+Callback = function(v)
+S.ESP.Font = tostring(v)
+end
+})
+UIRegistry.ESPTextSize = EspSection:Slider({
+Name = "Размер текста",
+Flag = "ESPTextSize",
+Default = 14,
+Min = 8,
+Max = 20,
+Decimals = 1,
+Info = "ТЗ: Text size — базовый размер подписей игроков 8..20 (автоскейл по дистанции поверх, как было).",
+Callback = function(v)
+S.ESP.TextSize = v
+end
+})
+UIRegistry.ESPUpdateRate = EspSection:Dropdown({
+Name = "Частота обновления ESP",
+Flag = "ESPUpdateRate",
+Items = { "Каждый кадр", "30 Гц", "20 Гц", "10 Гц" },
+Default = "Каждый кадр",
+Info = "ТЗ: Update rate — как часто перерисовывать ESP игроков. «Каждый кадр» плавнее; 30/20/10 Гц экономят FPS на телефоне.",
+Callback = function(v)
+S.ESP.UpdateRate = tostring(v)
+end
+})
+UIRegistry.ESPNameMode = EspSection:Dropdown({
+Name = "Ник: логин или отображаемое",
+Flag = "ESPNameMode",
+Items = { "Логин", "Отображаемое имя" },
+Default = "Логин",
+Info = "ТЗ: DisplayName — «Логин» (player.Name) или «Отображаемое имя» (player.DisplayName — как в списке игроков).",
+Callback = function(v)
+S.ESP.NameMode = tostring(v)
+end
+})
+UIRegistry.ESPSkeleton = EspSection:Toggle({
+Name = "Скелет игроков (косточки)",
+Flag = "ESPSkeleton",
+Info = "ТЗ: Skeleton — линии по костям (Motor6D R15 / упрощённо R6). Кэш сегментов 4 Гц, не более 10 ближайших игроков — кадр не встаёт. Цвет — колорпикер рядом.",
+Default = false,
+Callback = function(state)
+S.ESP.Skeleton = state
+end
+})
+UIRegistry.ESPArmorBar = EspSection:Toggle({
+Name = "Бар брони",
+Flag = "ESPArmorBar",
+Info = "ТЗ: Armor bar — полоска брони справа от бокса. Читается из атрибутов Armor/BodyArmor/... (только чтение). Если игра броню не отдаёт — бара нет.",
+Default = false,
+Callback = function(state)
+S.ESP.ArmorBar = state
+end
+})
+UIRegistry.ESPItemAmmo = EspSection:Toggle({
+Name = "Патроны в подписи предмета",
+Flag = "ESPItemAmmo",
+Info = "ТЗ: Ammo в подписи — «AK · 25/30» (те же данные, что HUD читает; только чтение).",
+Default = false,
+Callback = function(state)
+S.ESP.ItemAmmo = state
+end
+})
+UIRegistry.ESPPlayerFlags = EspSection:Toggle({
+Name = "Флаги состояния (идёт/прыг/плыв)",
+Flag = "ESPPlayerFlags",
+Info = "ТЗ: Player flags — статус движения справа от бокса, как в VOMAGLA (состояние Humanoid).",
+Default = false,
+Callback = function(state)
+S.ESP.PlayerFlags = state
+end
+})
+UIRegistry.ESPTargetHighlight = EspSection:Toggle({
+Name = "Рамка вокруг цели аимбота",
+Flag = "ESPTargetHighlight",
+Info = "ТЗ: Target highlight — красная рамка вокруг игрока, которого сейчас держит аимбот.",
+Default = false,
+Callback = function(state)
+S.ESP.TargetHighlight = state
+end
+})
+UIRegistry.ESPHideBehindWall = EspSection:Toggle({
+Name = "Скрывать за стеной (вместо серого)",
+Flag = "ESPHideBehindWall",
+Info = "ТЗ: скрытие вместо окраски — вместе с «проверкой видимости» (тумблер выше): игрок за стеной не рисуется ВООБЩЕ, а не серый.",
+Default = false,
+Callback = function(state)
+S.ESP.HideBehindWall = state
+end
+})
+UIRegistry.ESPIgnoreDowned = EspSection:Toggle({
+Name = "Не рисовать downed",
+Flag = "ESPIgnoreDowned",
+Info = "ТЗ: Downed фильтр — упавшие игроки (атрибуты Downed/Knocked/..., если игра их отдаёт) не рисуются.",
+Default = false,
+Callback = function(state)
+S.ESP.IgnoreDowned = state
+end
+})
+-- 0.80 ТЗ 4: отдельные цвета ник/дистанция/скелет/цифры ХП
+UIRegistry.ESPColorName = UIRegistry.ESPName:Colorpicker({
+Flag = "ESPColorName",
+Name = "Цвет ника",
+Default = S.ESPColors.Name,
+Callback = function(c)
+S.ESPColors.Name = c
+end
+})
+UIRegistry.ESPColorDistance = UIRegistry.ESPDistance:Colorpicker({
+Flag = "ESPColorDistance",
+Name = "Цвет дистанции",
+Default = S.ESPColors.Distance,
+Callback = function(c)
+S.ESPColors.Distance = c
+end
+})
+UIRegistry.ESPColorSkeleton = UIRegistry.ESPSkeleton:Colorpicker({
+Flag = "ESPColorSkeleton",
+Name = "Цвет скелета",
+Default = S.ESPColors.Skeleton,
+Callback = function(c)
+S.ESPColors.Skeleton = c
+end
+})
+UIRegistry.ESPHealthTextColor = EspSection:Toggle({
+Name = "Отдельный цвет цифр ХП",
+Flag = "ESPHealthTextColor",
+Info = "ВЫКЛ (по умолч.) — цифры ХП цветом полоски (краснеют/зеленеют вместе, как было). ВКЛ — своим цветом (колорпикер рядом).",
+Default = false,
+Callback = function(state)
+S.ESP.HealthTextOn = state -- 0.80: гвард для колорпикера (Set при создании не должен перетирать nil)
+if state then
+S.ESPColors.Health = S.ESPColors.Health or Color3.fromRGB(255, 255, 255)
+else
+S.ESPColors.Health = nil
+end
+end
+})
+UIRegistry.ESPColorHealth = UIRegistry.ESPHealthTextColor:Colorpicker({
+Flag = "ESPColorHealth",
+Name = "Цвет цифр ХП",
+Default = Color3.fromRGB(255, 255, 255),
+Callback = function(c)
+if S.ESP.HealthTextOn then -- 0.80: цвет живёт только при вкл. тумблере
+S.ESPColors.Health = c
+end
+end
+})
 -- 0.39: перевод названий предметов на русский (вкл/выкл)
 ItemRuTranslate = false
 ITEM_RU_DICT = {
@@ -1881,15 +1735,16 @@ print("[FUST] Пули (трейсеры) " .. (state and "ВКЛ" or "ВЫКЛ"
 end
 })
 UIRegistry.BulletsStyle = BulletsSection:Dropdown({
-Name = "Пули: текстура",
-Items = { "Луч", "Молния", "Сердцебиение", "Цепь", "Глитч", "Вихрь" },
+Name = "Пули: стиль/текстура",
+Items = { "Луч", "Молния", "Сердцебиение", "Цепь", "Глитч", "Вихрь",
+"Rail", "Twin", "Helix", "Wave", "Lightning", "Dashed", "Comet", "Ribbon" },
 Flag = "BulletsStyle",
-Info = "Текстура трейсера: Луч, Молния, Сердцебиение, Цепь, Глитч, Вихрь — те же 6, что в VOMAGLA.",
+Info = "Стиль/текстура трейсера. 6 текстур VOMAGLA + 8 процедурных стилей (0.77): Rail (толстый с залитыми концами), Twin (две параллельные), Helix (спираль), Wave (синусоида), Lightning (зигзаг), Dashed (пунктир), Comet (линия+движущаяся голова), Ribbon (лента). Для multi-segment стилей работает «Сегменты пути».",
 Default = "Луч",
 Callback = function(Value)
 S.Bullets.Style = Value
 S.Bullets.TextureID = BULLET_TEXTURES[Value] or BULLET_TEXTURES["Луч"]
-journal("ТРАССЕРЫ-ТЕКСТУРА " .. tostring(Value))
+journal("ТРАССЕРЫ-СТИЛЬ " .. tostring(Value))
 end
 })
 UIRegistry.BulletsWidth = BulletsSection:Slider({
@@ -1920,10 +1775,10 @@ end
 UIRegistry.BulletsLifeTime = BulletsSection:Slider({
 Name = "Пули: время жизни",
 Flag = "BulletsLifeTime",
-Info = "Сколько секунд висит трейсер (0.1–3). По умолчанию 0.5, как в VOMAGLA.",
+Info = "Сколько секунд висит трейсер (0.1–9). По умолчанию 0.5. 0.77: расширен потолок с 3 до 9 сек — для длинных «Comet»/«Lightning» эффектов.",
 Default = 0.5,
 Min = 0.1,
-Max = 3,
+Max = 9,
 Decimals = 0.1,
 Suffix = "с",
 Callback = function(Value)
@@ -1946,6 +1801,214 @@ Default = Color3.new(1, 1, 1),
 Callback = function(c) S.Bullets.Color = c end
 })
 BulletsSection:Label("Как в VOMAGLA: трейс появляется только у РЕАЛЬНОГО выстрела — луч Raycast из оружия не дальше 5 м от твоей камеры. От бегущих игроков и тимейтов пуль больше НЕ будет.")
+-- ==================== 0.77 ТЗ 13 — ПОЛНЫЙ ДОБОР BULLET TRACERS ====================
+BulletsSection:Label("— ГРАДИЕНТ И СУЖЕНИЕ (ТЗ 13: Start+end colors / Start+end width) —")
+UIRegistry.BulletsGradient = BulletsSection:Toggle({
+Name = "Градиент цвета (старт→конец)",
+Flag = "BulletsGradient",
+Info = "ВКЛ: трейсер красится градиентом от StartColor к EndColor (Beam.ColorSequence). ВЫКЛ: solid-цвет «Пули: цвет».",
+Default = false,
+Callback = function(state) S.Bullets.Gradient = state end
+})
+UIRegistry.BulletsStartColor = BulletsSection:Label("Цвет: старт"):Colorpicker({
+Flag = "BulletsStartColor",
+Default = S.Bullets.StartColor,
+Callback = function(c) S.Bullets.StartColor = c end
+})
+UIRegistry.BulletsEndColor = BulletsSection:Label("Цвет: конец"):Colorpicker({
+Flag = "BulletsEndColor",
+Default = S.Bullets.EndColor,
+Callback = function(c) S.Bullets.EndColor = c end
+})
+UIRegistry.BulletsTaper = BulletsSection:Toggle({
+Name = "Сужение (taper: старт→конец)",
+Flag = "BulletsTaper",
+Info = "ВКЛ: толщина трейсера сужается от StartWidth к EndWidth (Beam.Width0/Width1). ВЫКЛ: одна толщина «Пули: толщина».",
+Default = false,
+Callback = function(state) S.Bullets.Taper = state end
+})
+UIRegistry.BulletsStartWidth = BulletsSection:Slider({
+Name = "Толщина: старт",
+Flag = "BulletsStartWidth",
+Info = "Толщина трейсера у начала выстрела (0.1–5). При «Сужение=ВКЛ» — старт taper.",
+Default = 2.0,
+Min = 0.1,
+Max = 5,
+Decimals = 0.1,
+Suffix = "ст",
+Callback = function(v) S.Bullets.StartWidth = v end
+})
+UIRegistry.BulletsEndWidth = BulletsSection:Slider({
+Name = "Толщина: конец",
+Flag = "BulletsEndWidth",
+Info = "Толщина трейсера у конца выстрела (0.1–5). При «Сужение=ВКЛ» — конец taper.",
+Default = 0.5,
+Min = 0.1,
+Max = 5,
+Decimals = 0.1,
+Suffix = "ст",
+Callback = function(v) S.Bullets.EndWidth = v end
+})
+BulletsSection:Label("— СВЕЧЕНИЕ, РАДУГА, ПУЛЬС (ТЗ 13: Transparency+glow / Gradient+rainbow / Pulse+rainbow speed) —")
+UIRegistry.BulletsGlow = BulletsSection:Toggle({
+Name = "Свечение (glow)",
+Flag = "BulletsGlow",
+Info = "ВКЛ: Beam.LightEmission=1 — цвет аддитивный, трейсер «горит» на тёмном фоне (эффект свечения).",
+Default = false,
+Callback = function(state) S.Bullets.Glow = state end
+})
+UIRegistry.BulletsRainbow = BulletsSection:Toggle({
+Name = "Радуга",
+Flag = "BulletsRainbow",
+Info = "ВКЛ: цвет трейсера плавно переливается всеми цветами (hue rotation по ColorSequence). Скорость — ниже.",
+Default = false,
+Callback = function(state) S.Bullets.Rainbow = state end
+})
+UIRegistry.BulletsRainbowSpeed = BulletsSection:Slider({
+Name = "Радуга: скорость",
+Flag = "BulletsRainbowSpeed",
+Info = "Скорость переливания радуги (0.2–8). 1 — медленно, 4 — заметно, 8 — быстро.",
+Default = 2,
+Min = 0.2,
+Max = 8,
+Decimals = 0.1,
+Callback = function(v) S.Bullets.RainbowSpeed = v end
+})
+UIRegistry.BulletsPulse = BulletsSection:Toggle({
+Name = "Пульс (мерцание прозрачности)",
+Flag = "BulletsPulse",
+Info = "ВКЛ: прозрачность трейсера осциллирует (sin(t*speed)) — мерцание. Скорость — ниже.",
+Default = false,
+Callback = function(state) S.Bullets.Pulse = state end
+})
+UIRegistry.BulletsPulseSpeed = BulletsSection:Slider({
+Name = "Пульс: скорость",
+Flag = "BulletsPulseSpeed",
+Info = "Скорость мерцания (0.2–8).",
+Default = 2,
+Min = 0.2,
+Max = 8,
+Decimals = 0.1,
+Callback = function(v) S.Bullets.PulseSpeed = v end
+})
+BulletsSection:Label("— КРИВАЯ И СЕГМЕНТЫ (ТЗ 13: Curve/wave size / Dash fill / Path segments) —")
+UIRegistry.BulletsCurveSize = BulletsSection:Slider({
+Name = "Размер кривой (helix/wave)",
+Flag = "BulletsCurveSize",
+Info = "Амплитуда смещения для Helix/Wave/Lightning (0.5–20 стадов). Больше — более «размашистая» кривая.",
+Default = 4,
+Min = 0.5,
+Max = 20,
+Decimals = 0.5,
+Suffix = "m",
+Callback = function(v) S.Bullets.CurveSize = v end
+})
+UIRegistry.BulletsWaveFreq = BulletsSection:Slider({
+Name = "Частота волны (helix/wave)",
+Flag = "BulletsWaveFreq",
+Info = "Частота синусоиды для Helix/Wave (1–10). Больше — больше «витков» спирали.",
+Default = 4,
+Min = 1,
+Max = 10,
+Decimals = 1,
+Callback = function(v) S.Bullets.WaveFreq = v end
+})
+UIRegistry.BulletsDashFill = BulletsSection:Slider({
+Name = "Заполнение пунктира (Dashed)",
+Flag = "BulletsDashFill",
+Info = "Отношение черты к паузе для Dashed (0–1). 0.5 — 50/50, 0.8 — длинные черты, 0.2 — короткие.",
+Default = 0.5,
+Min = 0,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v) S.Bullets.DashFill = v end
+})
+UIRegistry.BulletsSegments = BulletsSection:Slider({
+Name = "Сегменты пути",
+Flag = "BulletsSegments",
+Info = "Число сегментов для multi-segment стилей (Rail/Twin/Helix/Wave/Lightning/Dashed/Comet/Ribbon). 4–20. Больше — глаже кривая, но больше Beam-объектов.",
+Default = 12,
+Min = 4,
+Max = 20,
+Decimals = 1,
+Callback = function(v) S.Bullets.Segments = math.floor(v) end
+})
+BulletsSection:Label("— ЛИМИТ И ДАЛЬНОСТЬ (ТЗ 13: Tracer limit+range) —")
+UIRegistry.BulletsLimit = BulletsSection:Slider({
+Name = "Лимит трассеров (одновременно)",
+Flag = "BulletsLimit",
+Info = "Максимум одновременно активных трассеров (1–30). При превышении удаляется старейший. Больше — больше Beam-объектов (Limit×Segments).",
+Default = 12,
+Min = 1,
+Max = 30,
+Decimals = 1,
+Callback = function(v) S.Bullets.Limit = math.floor(v) end
+})
+UIRegistry.BulletsRange = BulletsSection:Slider({
+Name = "Дальность трассера",
+Flag = "BulletsRange",
+Info = "Макс. дистанция от камеры до стрелка — если дальше, трейсер не рисуется (100–5000m). Антиспам от дальних перестрелок.",
+Default = 1000,
+Min = 100,
+Max = 5000,
+Decimals = 50,
+Suffix = "m",
+Callback = function(v) S.Bullets.Range = v end
+})
+BulletsSection:Label("— ИМПАКТЫ (ТЗ 13: Impact dots+rings / Impact size/color/lifetime) —")
+UIRegistry.BulletsImpactDots = BulletsSection:Toggle({
+Name = "Точки импакта (попадания)",
+Flag = "BulletsImpactDots",
+Info = "ВКЛ: в точке попадания Raycast рисуется точка (Drawing.Circle filled).",
+Default = false,
+Callback = function(state) S.Bullets.ImpactDots = state end
+})
+UIRegistry.BulletsImpactRings = BulletsSection:Toggle({
+Name = "Кольца импакта",
+Flag = "BulletsImpactRings",
+Info = "ВКЛ: в точке попадания рисуется кольцо (Drawing.Circle outline), растёт и затухает.",
+Default = false,
+Callback = function(state) S.Bullets.ImpactRings = state end
+})
+UIRegistry.BulletsImpactSize = BulletsSection:Slider({
+Name = "Импакт: размер",
+Flag = "BulletsImpactSize",
+Info = "Размер точки/радиус кольца в пикселях (2–20).",
+Default = 6,
+Min = 2,
+Max = 20,
+Decimals = 1,
+Suffix = "px",
+Callback = function(v) S.Bullets.ImpactSize = v end
+})
+UIRegistry.BulletsImpactColor = BulletsSection:Label("Импакт: цвет"):Colorpicker({
+Flag = "BulletsImpactColor",
+Default = S.Bullets.ImpactColor,
+Callback = function(c) S.Bullets.ImpactColor = c end
+})
+UIRegistry.BulletsImpactLifetime = BulletsSection:Slider({
+Name = "Импакт: время жизни",
+Flag = "BulletsImpactLifetime",
+Info = "Сколько секунд висит импакт (0.1–3). Кольцо за это время растёт и затухает.",
+Default = 0.5,
+Min = 0.1,
+Max = 3,
+Decimals = 0.1,
+Suffix = "с",
+Callback = function(v) S.Bullets.ImpactLifetime = v end
+})
+BulletsSection:Label("— БАЛЛИСТИЧЕСКИЙ ПРЕДПРОСМОТР (ТЗ 13: Ballistic path preview) —")
+UIRegistry.BulletsBallisticPreview = BulletsSection:Toggle({
+Name = "Предпросмотр баллистики",
+Flag = "BulletsBallisticPreview",
+Info = "ВКЛ: когда в руках Tool — рисуется тонкая пунктирная линия от камеры до предсказанной точки попадания (Workspace:Raycast из камеры вперёд). Only Drawing — в игру ничего не пишется (E-19 чисто).",
+Default = false,
+Callback = function(state)
+S.Bullets.BallisticPreview = state
+journal("БАЛЛИСТИКА ПРЕВЬЮ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+BulletsSection:Label("0.77: 8 новых стилей + градиент + taper + glow + rainbow + pulse + curve/wave + dash + segments + limit + range + импакты + баллистика. ВСЕ 23 поля сохраняются в конфиг. Старые конфиги 0.76 читаются (новые = по умолчанию).")
 UIRegistry.ESPHealthBar = EspSection:Toggle({
 Name = "ESP HealthBar",
 Flag = "ESPHealthBar",
@@ -2039,6 +2102,19 @@ Callback = function(state)
 RD.Loot = state
 end
 })
+UIRegistry.RadarRes = RadarSection:Toggle({ -- 0.80 ТЗ 8: ресурсы на радаре
+Name = "Радар: ресурсы (узлы/деревья)",
+Flag = "RadarRes",
+Info = "ТЗ: ресурсы на радаре — узлы руд/деревья из Resource ESP. Скан работает ДАЖЕ ПРИ ВЫКЛЮЧЕННОМ Resource ESP (категории берутся из дропдауна Resource ESP). Цвет метки — по категории (колорпикеры ниже).",
+Default = false,
+Callback = function(state)
+RD.Res = state
+if state then
+pcall(resScanLoop) -- 0.80 ТЗ 8: запускаем фоновый скан узлов и без Resource ESP
+end
+journal("РАДАР: РЕСУРСЫ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
 UIRegistry.RadarVisOnly = RadarSection:Toggle({
 Name = "Радар: только видимые",
 Flag = "RadarVisOnly",
@@ -2129,6 +2205,48 @@ Callback = function(c)
 RD.ColorLoot = c
 end
 })
+-- 0.80 ТЗ 8: цвета маркеров ресурсов ПО КАТЕГОРИЯМ (кактусы/трупы без
+-- своего цвета -> цвет «прочие ресурсы»)
+UIRegistry.RadarColorRes = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorRes",
+Name = "Радар: цвет прочих ресурсов",
+Default = Color3.fromRGB(170, 170, 170),
+Callback = function(c)
+RD.ColorRes = c
+end
+})
+UIRegistry.RadarColorStone = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorStone",
+Name = "Радар: цвет камня",
+Default = Color3.fromRGB(170, 170, 170),
+Callback = function(c)
+RD.ColorStone = c
+end
+})
+UIRegistry.RadarColorMetal = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorMetal",
+Name = "Радар: цвет металла",
+Default = Color3.fromRGB(150, 200, 230),
+Callback = function(c)
+RD.ColorMetal = c
+end
+})
+UIRegistry.RadarColorSulfur = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorSulfur",
+Name = "Радар: цвет серы",
+Default = Color3.fromRGB(255, 230, 90),
+Callback = function(c)
+RD.ColorSulfur = c
+end
+})
+UIRegistry.RadarColorTrees = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorTrees",
+Name = "Радар: цвет деревьев",
+Default = Color3.fromRGB(120, 255, 120),
+Callback = function(c)
+RD.ColorTrees = c
+end
+})
 UIRegistry.RadarColorBg = UIRegistry.RadarEnabled:Colorpicker({
 Flag = "RadarColorBg",
 Default = Color3.fromRGB(10, 10, 14),
@@ -2187,6 +2305,460 @@ Callback = function(v)
 OSA.Pad = math.floor(v + 0.5)
 end
 })
+
+-- 0.70 PROMPT-6/10/11/14: НОВАЯ вкладка «Доп. визуалы» — функции из ТЗ,
+-- которых не было в 0.67: Трассеры игроков, Looking At You, Self ESP,
+-- Resource ESP. Реализации ниже (блок FUST_Extra, ищи «0.70 EXTRA»).
+TracersSection = EspPage:Section({ Name = "Трассеры игроков", Tab = "Доп. визуалы", Side = 1 })
+UIRegistry.TracersEnabled = TracersSection:Toggle({
+Name = "Трассеры до игроков (линии)",
+Flag = "TracersEnabled",
+Info = "Линия от края экрана (низ/центр/верх/мышь — настраивается) до игрока. Цвет настраивается, есть радуга. Вайтлист уважается.",
+Default = false,
+Callback = function(state)
+TR.Enabled = state
+journal("ТРАССЕРЫ ИГРОКОВ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.TracersOrigin = TracersSection:Dropdown({
+Name = "Трассеры: откуда линия",
+Flag = "TracersOrigin",
+Items = { "Низ экрана", "Центр экрана", "Верх экрана", "Мышь", "Персонаж" },
+Default = "Низ экрана",
+Info = "Откуда начинается линия. «Персонаж» (0.80 ТЗ 11) — от твоего персонажа на экране (видно, от кого тянется). Если персонаж за камерой — низ экрана.",
+Callback = function(v) TR.Origin = tostring(v) end
+})
+UIRegistry.TracersEndpoint = TracersSection:Dropdown({ -- 0.80 ТЗ 11: точка назначения
+Name = "Трассеры: куда линия",
+Flag = "TracersEndpoint",
+Items = { "Ноги (root)", "Центр", "Голова" },
+Default = "Ноги (root)",
+Info = "ТЗ: Endpoint — точка на цели, куда приходит линия (было всегда root): ноги / центр (HumanoidRootPart) / голова.",
+Callback = function(v) TR.Endpoint = tostring(v) end
+})
+UIRegistry.TracersVisOnly = TracersSection:Toggle({ -- 0.80 ТЗ 11: только видимые
+Name = "Трассеры: только видимые",
+Flag = "TracersVisOnly",
+Info = "ТЗ: Visible only — линии до игроков за стеной прячутся (проверка с кэшем 0.2с, как у ESP).",
+Default = false,
+Callback = function(state) TR.VisOnly = state end
+})
+UIRegistry.TracersThickness = TracersSection:Slider({
+Name = "Трассеры: толщина",
+Flag = "TracersThickness",
+Default = 1,
+Min = 0.5,
+Max = 4,
+Decimals = 0.5,
+Callback = function(v) TR.Thickness = v end
+})
+UIRegistry.TracersTransparency = TracersSection:Slider({
+Name = "Трассеры: прозрачность",
+Flag = "TracersTransparency",
+Default = 0.3,
+Min = 0,
+Max = 0.9,
+Decimals = 0.05,
+Callback = function(v) TR.Transparency = v end
+})
+UIRegistry.TracersRainbow = TracersSection:Toggle({
+Name = "Трассеры: радуга",
+Flag = "TracersRainbow",
+Info = "Линии переливаются всеми цветами (скорость настраивается).",
+Default = false,
+Callback = function(state) TR.Rainbow = state end
+})
+UIRegistry.TracersRainbowSpeed = TracersSection:Slider({
+Name = "Радуга: скорость",
+Flag = "TracersRainbowSpeed",
+Default = 2,
+Min = 0.2,
+Max = 8,
+Decimals = 0.1,
+Callback = function(v) TR.RainbowSpeed = v end
+})
+UIRegistry.TracersColor = UIRegistry.TracersEnabled:Colorpicker({
+Flag = "TracersColor",
+Default = Color3.fromRGB(255, 80, 80),
+Callback = function(c) TR.Color = c end
+})
+UIRegistry.TracersRange = TracersSection:Slider({
+Name = "Трассеры: дальность",
+Flag = "TracersRange",
+Default = 800,
+Min = 100,
+Max = 2000,
+Decimals = 50,
+Suffix = "m",
+Callback = function(v) TR.Range = v end
+})
+TracersSection:Label("Линии рисуются только до игроков ВНУТРИ экрана — кто за экраном, у того стрелки за экраном (вкладка «Радар»).")
+
+LaySection = EspPage:Section({ Name = "Looking At You", Tab = "Доп. визуалы", Side = 1 })
+UIRegistry.LayEnabled = LaySection:Toggle({
+Name = "Looking At You (кто смотрит на тебя)",
+Flag = "LayEnabled",
+Info = "Список слева: каждый игрок — смотрит он на тебя или нет + процент «нацеленности». Цвета статусов настраиваются ниже (по умолчанию: красный = смотрит, жёлтый = возможно, серый = не смотрит).",
+Default = false,
+Callback = function(state)
+LAY.Enabled = state
+journal("LOOKING AT YOU " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.LayThreshold = LaySection:Slider({
+Name = "Порог «смотрит» (0.90-0.99)",
+Flag = "LayThreshold",
+Info = "Насколько точно должен быть направлен взгляд игрока на тебя, чтобы он считался «смотрящим». Больше — строже.",
+Default = 0.95,
+Min = 0.9,
+Max = 0.99,
+Decimals = 0.01,
+Callback = function(v) LAY.Threshold = v end
+})
+UIRegistry.LayTextSize = LaySection:Slider({
+Name = "Размер текста",
+Flag = "LayTextSize",
+Default = 12,
+Min = 8,
+Max = 20,
+Decimals = 1,
+Callback = function(v) LAY.TextSize = v end
+})
+-- 0.75 ТЗ 10 (Looking At You): добор недостающих пунктов спецификации.
+-- Цвета статусов: поля в LAY существовали с 0.70, но в меню НЕ настраивались
+-- (красный/жёлтый/серый были зашиты) — теперь 3 колорпикера.
+-- Visible only: показывать только игроков с прямой видимостью (wallcheck
+-- через espVisState — переиспользование, как VisOnly у InvHUD 0.74).
+-- Все 4 флага новые (Lay*), дубликатов нет (256+4=260 уникальных).
+UIRegistry.LayVisOnly = LaySection:Toggle({
+Name = "Только видимые (сквозь стену)",
+Flag = "LayVisOnly",
+Info = "Показывать в списке только игроков с ПРЯМОЙ видимостью от камеры (переиспользует ESP VisCheck — те же лучи и кэш 0.2с). Кто за стеной — не попадает в список. По умолчанию ВЫКЛ.",
+Default = false,
+Callback = function(state)
+LAY.VisOnly = state
+journal("LOOKING AT YOU: ТОЛЬКО ВИДИМЫЕ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.LayColorLooking = LaySection:Label("Цвет: смотрит"):Colorpicker({
+Flag = "LayColorLooking",
+Default = LAY.ColorLooking,
+Callback = function(c) LAY.ColorLooking = c end
+})
+UIRegistry.LayColorMaybe = LaySection:Label("Цвет: возможно"):Colorpicker({
+Flag = "LayColorMaybe",
+Default = LAY.ColorMaybe,
+Callback = function(c) LAY.ColorMaybe = c end
+})
+UIRegistry.LayColorNot = LaySection:Label("Цвет: не смотрит"):Colorpicker({
+Flag = "LayColorNot",
+Default = LAY.ColorNot,
+Callback = function(c) LAY.ColorNot = c end
+})
+
+SelfEspSection = EspPage:Section({ Name = "Self ESP (на себе)", Tab = "Доп. визуалы", Side = 2 })
+UIRegistry.SelfEspEnabled = SelfEspSection:Toggle({
+Name = "Self ESP (бокс/ник/ХП/трассер/чамс/скелет на себе)",
+Flag = "SelfEspEnabled",
+Info = "ESP на ТВОЁМ персонаже: бокс, ник, ХП числом, трассер (откуда — настраивается), чамс (Highlight) и скелет по костям. Полезно в записи/скринах и чтобы видеть себя в толпе. 0.76: добавлены скелет/чамс/vis-only/origin/толщина/прозрачность/6 отдельных цветов.",
+Default = false,
+Callback = function(state)
+SE.Enabled = state
+journal("SELF ESP " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.SelfEspBox = SelfEspSection:Toggle({ Name = "Self: бокс", Flag = "SelfEspBox", Default = true, Callback = function(s) SE.Box = s end })
+UIRegistry.SelfEspName = SelfEspSection:Toggle({ Name = "Self: ник", Flag = "SelfEspName", Default = true, Callback = function(s) SE.Name = s end })
+UIRegistry.SelfEspHealth = SelfEspSection:Toggle({ Name = "Self: хелсбар + HP числом", Flag = "SelfEspHealth", Default = true, Callback = function(s) SE.Health = s end })
+UIRegistry.SelfEspTracer = SelfEspSection:Toggle({ Name = "Self: трассер", Flag = "SelfEspTracer", Default = false, Callback = function(s) SE.Tracer = s end })
+-- 0.76 ТЗ 14 — полный добор Self ESP: скелет/чамс/vis-only/origin/толщина/прозрачность/6 цветов
+UIRegistry.SelfEspSkeleton = SelfEspSection:Toggle({
+Name = "Self: скелет (кости)",
+Flag = "SelfEspSkeleton",
+Info = "Рисует скелет по суставам персонажа (Motor6D — R15; упрощённо 6 линий — R6). Полезно для записи/демок: видно позу твоего персонажа. Цвет — отдельный (по умолчанию белый).",
+Default = false,
+Callback = function(s) SE.Skeleton = s end
+})
+UIRegistry.SelfEspChams = SelfEspSection:Toggle({
+Name = "Self: чамс (Highlight)",
+Flag = "SelfEspChams",
+Info = "Highlight на твоём Character — видно сквозь стены/траву (AlwaysOnTop, заливка+контур). Синий по умолчанию. Чамс — клиентский инстанс, в игру ничего не летит (E-19 чисто).",
+Default = false,
+Callback = function(s) SE.Chams = s end
+})
+UIRegistry.SelfEspChamsVisOnly = SelfEspSection:Toggle({
+Name = "Self: только видимый чамс",
+Flag = "SelfEspChamsVisOnly",
+Info = "ВКЛ = чамс рисуется только если между камерой и твоим персонажем нет стены (переиспользован espVisState — те же лучи и кэш 0.2с, что у ESP VisCheck; новых лучей в кадр НЕ добавляется). ВЫКЛ = чамс всегда (сквозь стены).",
+Default = false,
+Callback = function(s) SE.ChamsVisOnly = s end
+})
+UIRegistry.SelfEspTracerOrigin = SelfEspSection:Dropdown({
+Name = "Self: откуда трассер",
+Flag = "SelfEspTracerOrigin",
+Items = { "Низ экрана", "Центр экрана", "Верх экрана", "Мышь" },
+Default = "Низ экрана",
+Callback = function(v) SE.TracerOrigin = tostring(v) end
+})
+UIRegistry.SelfEspThickness = SelfEspSection:Slider({
+Name = "Self: толщина элементов",
+Flag = "SelfEspThickness",
+Info = "Толщина бокса/трассера/скелета (0.5–4). Раньше было зашито 1.5.",
+Default = 1.5,
+Min = 0.5,
+Max = 4,
+Decimals = 0.25,
+Callback = function(v) SE.Thickness = v end
+})
+UIRegistry.SelfEspTransparency = SelfEspSection:Slider({
+Name = "Self: прозрачность элементов",
+Flag = "SelfEspTransparency",
+Info = "Прозрачность бокса/трассера/скелета и заливки чамса (0 — плотно, 1 — невидимо). Раньше было зашито 0.1.",
+Default = 0.1,
+Min = 0,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v) SE.Transparency = v end
+})
+-- 6 отдельных колорпикеров (пункт ТЗ «Separate colors"). Паттерн как у LAY:
+-- Section:Label("имя"):Colorpicker — НЕ Section:Colorpicker (грабли 0.74)
+UIRegistry.SelfEspColorBox = SelfEspSection:Label("Цвет: бокс"):Colorpicker({
+Flag = "SelfEspColorBox",
+Default = SE.ColorBox,
+Callback = function(c) SE.ColorBox = c end
+})
+UIRegistry.SelfEspColorName = SelfEspSection:Label("Цвет: ник"):Colorpicker({
+Flag = "SelfEspColorName",
+Default = SE.ColorName,
+Callback = function(c) SE.ColorName = c end
+})
+UIRegistry.SelfEspColorHealth = SelfEspSection:Label("Цвет: ХП"):Colorpicker({
+Flag = "SelfEspColorHealth",
+Default = SE.ColorHealth,
+Callback = function(c) SE.ColorHealth = c end
+})
+UIRegistry.SelfEspColorTracer = SelfEspSection:Label("Цвет: трассер"):Colorpicker({
+Flag = "SelfEspColorTracer",
+Default = SE.ColorTracer,
+Callback = function(c) SE.ColorTracer = c end
+})
+UIRegistry.SelfEspColorChams = SelfEspSection:Label("Цвет: чамс"):Colorpicker({
+Flag = "SelfEspColorChams",
+Default = SE.ColorChams,
+Callback = function(c) SE.ColorChams = c end
+})
+UIRegistry.SelfEspColorSkeleton = SelfEspSection:Label("Цвет: скелет"):Colorpicker({
+Flag = "SelfEspColorSkeleton",
+Default = SE.ColorSkeleton,
+Callback = function(c) SE.ColorSkeleton = c end
+})
+SelfEspSection:Label("Старые флаги SelfEspColor не было в конфиге до 0.76 — теперь все 12 настроек сохраняются. 6 цветов можно поставить разными (бокс — синий, трассер — красный, скелет — белый и т.д.).")
+
+-- 0.80 ТЗ 6: состояние Resource ESP + цвета категорий + паттерны
+-- (ПЕРЕМЕЩЕНО из блока Extra к секции меню: колбэки дропдауна
+-- дёргаются при СОЗДАНИИ UI, колорпикеры берут Default отсюда)
+RES = {
+Enabled = false,
+-- 0.80 ТЗ 6: фильтр-дропдаун вместо 4 тумблеров + 2 новые категории
+Cats = {
+Stone = true, Metal = true, Sulfur = true, Trees = true,
+Cactus = false, Corpses = false,
+},
+Range = 500,
+NodeRange = 0, -- 0 = как общая (ТЗ «Separate node range»)
+NodeHealth = false, -- ХП узлов из атрибутов (ТЗ «Health + distance»)
+TextSize = 11,
+}
+-- 0.80 ТЗ 6: индивидуальные цвета категорий (одного общего больше нет;
+-- общий цвет RES.Color удалён — легаси-конфиги его игнорируют)
+RES_COLORS = {
+Stone = Color3.fromRGB(170, 170, 170),
+Metal = Color3.fromRGB(150, 200, 230),
+Sulfur = Color3.fromRGB(255, 230, 90),
+Trees = Color3.fromRGB(120, 255, 120),
+Cactus = Color3.fromRGB(80, 220, 120),
+Corpses = Color3.fromRGB(220, 120, 220),
+}
+-- словари паттернов (матч по lower-имени, plain)
+RES_PATTERNS = {
+Stone = { "stone", "rock", "boulder", "камен", "скал", "булыжн" },
+Metal = { "metal", "metall", "ore", "iron", "металл", "желез", "руд" },
+Sulfur = { "sulfur", "sulphur", "сера", "серн" },
+Trees = { "tree", "oak", "pine", "birch", "дерев", "дуб", "сосн", "берёз", "ел", "клен" },
+-- 0.80 ТЗ 6: кактус + трупы животных (антк-дубль с World ESP: объекты
+-- resTracked пропускаются World ESP'ом — если категория ВКЛ здесь,
+-- труп/узел рисует Resource ESP, World ESP его не дублирует)
+Cactus = { "cactus", "cacti", "кактус" },
+Corpses = { "corpse", "carcass", "dead animal", "deadanimal", "труп", "мертв", "мёртв", "падаль" },
+}
+-- 0.80 ТЗ 6: порядок/подписи категорий для дропдауна и русские подписи на объектах
+RES_CAT_KEYS = { "Stone", "Metal", "Sulfur", "Trees", "Cactus", "Corpses" }
+RES_CAT_ITEMS = { "Камень", "Металл", "Сера", "Деревья", "Кактусы", "Трупы животных" }
+RES_CAT_RU = {
+Stone = "Камень", Metal = "Металл", Sulfur = "Сера",
+Trees = "Дерево", Cactus = "Кактус", Corpses = "Труп",
+}
+ResourceSection = EspPage:Section({ Name = "Resource ESP (ресурсы)", Tab = "Доп. визуалы", Side = 2 })
+UIRegistry.ResEnabled = ResourceSection:Toggle({
+Name = "Resource ESP (камень/металл/сера/деревья)",
+Flag = "ResEnabled",
+Info = "Подписи на ресурсах карты: категория, имя, дистанция. Скан идёт В ФОНЕ чанками с паузами (кадр не встаёт, урок лагов лута), проход раз в 12 сек. Цвета на все ресурсы.",
+Default = false,
+Callback = function(state)
+RES.Enabled = state
+if state then
+pcall(resScanLoop) -- 0.71 L-03: фоновый чанковый скан
+else
+pcall(resClear)
+end
+journal("RESOURCE ESP " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.ResCats = ResourceSection:Dropdown({ -- 0.80 ТЗ 6: фильтр-дропдаун вместо 4 тумблеров
+Name = "Категории ресурсов",
+Items = { "Камень", "Металл", "Сера", "Деревья", "Кактусы", "Трупы животных" }, -- КОПИЯ: дропдаун мутирует Default
+Default = { "Камень", "Металл", "Сера", "Деревья" },
+Flag = "ResCats",
+Multi = true,
+Info = "ТЗ: Resource filter dropdown — галочками выбери, что рисовать. 0.80: +КАКТУСЫ и +ТРУПЫ животных (новые категории). Смена применяется сразу, новые объекты подхватятся сканом в течение 12 сек.",
+Callback = function(values)
+local sel = {}
+if type(values) == "table" then
+for vi = 1, #values do
+sel[values[vi]] = true
+end
+end
+for ci = 1, #RES_CAT_KEYS do
+RES.Cats[RES_CAT_KEYS[ci]] = (sel[RES_CAT_ITEMS[ci]] == true)
+end
+end
+})
+UIRegistry.ResRange = ResourceSection:Slider({
+Name = "Resource: дальность",
+Flag = "ResRange",
+Default = 500,
+Min = 50,
+Max = 1500,
+Decimals = 50,
+Suffix = "m",
+Callback = function(v) RES.Range = v end
+})
+UIRegistry.ResNodeRange = ResourceSection:Slider({ -- 0.80 ТЗ 6: отдельная дальность на узлы
+Name = "Узлы: отдельная дальность",
+Flag = "ResNodeRange",
+Default = 0,
+Min = 0,
+Max = 1500,
+Decimals = 50,
+Suffix = "m",
+Info = "ТЗ: Separate node range — 0 = как общая дальность выше; > 0 = своя дальность для узлов ресурсов.",
+Callback = function(v) RES.NodeRange = v end
+})
+UIRegistry.ResNodeHealth = ResourceSection:Toggle({ -- 0.80 ТЗ 6: ХП узлов
+Name = "ХП узлов в подписи",
+Flag = "ResNodeHealth",
+Info = "ТЗ: Health + distance — показывает ХП узла «[Камень] 85/100 34m». Читается из атрибутов Health/HP/Durability (только чтение). Если игра ХП не отдаёт — в подписи только категория и дистанция.",
+Default = false,
+Callback = function(state)
+RES.NodeHealth = state
+journal("ХП УЗЛОВ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.ResTextSize = ResourceSection:Slider({
+Name = "Resource: размер текста",
+Flag = "ResTextSize",
+Default = 11,
+Min = 8,
+Max = 18,
+Decimals = 1,
+Callback = function(v) RES.TextSize = v end
+})
+-- 0.80 ТЗ 6: индивидуальные цвета 6 категорий (одного общего больше нет)
+UIRegistry.ResColorStone = UIRegistry.ResEnabled:Colorpicker({
+Flag = "ResColorStone",
+Name = "Цвет: камень",
+Default = RES_COLORS.Stone,
+Callback = function(c) RES_COLORS.Stone = c end
+})
+UIRegistry.ResColorMetal = UIRegistry.ResEnabled:Colorpicker({
+Flag = "ResColorMetal",
+Name = "Цвет: металл",
+Default = RES_COLORS.Metal,
+Callback = function(c) RES_COLORS.Metal = c end
+})
+UIRegistry.ResColorSulfur = UIRegistry.ResEnabled:Colorpicker({
+Flag = "ResColorSulfur",
+Name = "Цвет: сера",
+Default = RES_COLORS.Sulfur,
+Callback = function(c) RES_COLORS.Sulfur = c end
+})
+UIRegistry.ResColorTrees = UIRegistry.ResEnabled:Colorpicker({
+Flag = "ResColorTrees",
+Name = "Цвет: деревья",
+Default = RES_COLORS.Trees,
+Callback = function(c) RES_COLORS.Trees = c end
+})
+UIRegistry.ResColorCactus = UIRegistry.ResEnabled:Colorpicker({
+Flag = "ResColorCactus",
+Name = "Цвет: кактусы",
+Default = RES_COLORS.Cactus,
+Callback = function(c) RES_COLORS.Cactus = c end
+})
+UIRegistry.ResColorCorpses = UIRegistry.ResEnabled:Colorpicker({
+Flag = "ResColorCorpses",
+Name = "Цвет: трупы",
+Default = RES_COLORS.Corpses,
+Callback = function(c) RES_COLORS.Corpses = c end
+})
+ResourceSection:Label("Ресурсы ищутся по ИМЕНИ объекта (stone/rock/metal/ore/sulfur/tree/кактус/труп и т.п., без учёта регистра). Если игра зовёт их иначе — напиши имя с карты, добавлю ключ. 0.80: категории выбираются дропдауном выше, у каждой свой цвет (колорпикеры), ХП узлов и отдельная дальность — тумблером/слайдером.")
+
+-- 0.76 WEAPON CHAMS (заказ: «чамсы на чужое и свое оружие, и если игрок
+-- за стеной то хитбоксы вырубались, это можно как и вкл так и выкл»).
+-- Highlight на Tool у видимых игроков (свой/чужой — два независимых
+-- тумблера). Чамс — клиентский инстанс, в игру ничего не летит (E-19 чисто).
+WeaponChamsSection = EspPage:Section({ Name = "Chams на оружии (Tool)", Tab = "Доп. визуалы", Side = 2 })
+UIRegistry.WCSelf = WeaponChamsSection:Toggle({
+Name = "Чамс на своём оружии",
+Flag = "WCSelf",
+Info = "Highlight на Tool у ТВОЕГО персонажа (когда оружие в руках) — видно сквозь стены/траву (AlwaysOnTop). Зелёный по умолчанию. Свой и чужой — два независимых тумблера.",
+Default = false,
+Callback = function(state)
+WC.SelfEnabled = state
+journal("ЧАМС СВОЕГО ОРУЖИЯ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.WCEnemy = WeaponChamsSection:Toggle({
+Name = "Чамс на оружии врагов",
+Flag = "WCEnemy",
+Info = "Highlight на Tool каждого видимого игрока (когда оружие в руках) — видно сквозь стены/траву (AlwaysOnTop). Оранжевый по умолчанию. Свой и чужой — два независимых тумблера.",
+Default = false,
+Callback = function(state)
+WC.EnemyEnabled = state
+journal("ЧАМС ОРУЖИЯ ВРАГОВ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.WCTransparency = WeaponChamsSection:Slider({
+Name = "Прозрачность чамса оружия",
+Flag = "WCTransparency",
+Info = "Прозрачность заливки Highlight на оружии (0 — плотно, 1 — невидимо). Контур будет в 2 раза плотнее заливки.",
+Default = 0.5,
+Min = 0,
+Max = 1,
+Decimals = 0.05,
+Callback = function(v) WC.Transparency = v end
+})
+UIRegistry.WCColorSelf = WeaponChamsSection:Label("Цвет: своё оружие"):Colorpicker({
+Flag = "WCColorSelf",
+Default = WC.ColorSelf,
+Callback = function(c) WC.ColorSelf = c end
+})
+UIRegistry.WCColorEnemy = WeaponChamsSection:Label("Цвет: оружие врагов"):Colorpicker({
+Flag = "WCColorEnemy",
+Default = WC.ColorEnemy,
+Callback = function(c) WC.ColorEnemy = c end
+})
+WeaponChamsSection:Label("Чамс ловит ЛЮБОЙ Tool в руках (оружие/инструмент/кирка/фонарь). Если у предмета нет Handle — Highlight всё равно работает (на самом Tool). Чамс создаётся один раз на Tool и переиспользуется (правило 0.65 — НЕ в кадре).")
+
 HudSection = EspPage:Section({ Name = "HUD на экране", Tab = "ESP", Side = 2 })
 hudGui = nil 
 hudFrame = nil 
@@ -2197,20 +2769,7 @@ hudDragging = false
 hudDragStart, hudFrameStart = nil, nil
 HUD_MARGIN = 12
 HUD_POS_FILE = "FUST_hud_pos.json"
-hudPinBtn = nil
--- 0.66: синхронизация строки-кнопки «ЗАМОРОЗКА» внизу микро-HUD
-function hudPinSync()
-if not hudPinBtn then return end
-pcall(function()
-if S.HUD.Pinned then
-hudPinBtn.Text = "ЗАМОРОЗКА: ВКЛ"
-hudPinBtn.TextColor3 = Color3.fromRGB(255, 90, 90)
-else
-hudPinBtn.Text = "ЗАМОРОЗКА: выкл"
-hudPinBtn.TextColor3 = Color3.fromRGB(150, 150, 165)
-end
-end)
-end
+hudPinBtn = nil -- 0.71: кнопка «ЗАМОРОЗКА» с ХУДа УБРАНА (заказ юзера) — закрепление ТОЛЬКО тумблером в меню
 function hudPersistPos()
 pcall(function()
 if type(writefile) ~= "function" then return end
@@ -2293,6 +2852,86 @@ local ammo = fustReadAmmoDeep(tool, FUST_MAG_KEYS)
 local cap = fustReadAmmoDeep(tool, FUST_MAG_CAP_KEYS)
 return nm, ammo, cap
 end
+-- 0.79 ТЗ 16: ТИП ПАТРОНОВ. Только чтение (E-19 чисто): атрибуты
+-- AmmoType/AmmoName/Caliber/BulletType, StringValue-дети, контейнеры
+-- State/Data/Stats/Weapon/Gun/Info. Если игра тип не отдаёт — эвристика
+-- по названию оружия (Rust-подобные калибры), результат помечается (?) —
+-- это догадка, не данные игры.
+FUST_AMMO_TYPE_ATTRS = {
+"AmmoType", "ammoType", "AmmoName", "ammoName", "Caliber", "caliber",
+"CaliberType", "caliberType", "BulletType", "bulletType", "Bullet", "ammo",
+}
+FUST_AMMO_TYPE_CONTAINERS = {
+"State", "state", "Data", "data", "Stats", "stats", "Weapon", "weapon",
+"Gun", "gun", "Info", "info",
+}
+FUST_AMMO_TYPE_HEUR = {
+{ { "crossbow", "арбалет" }, "болты" },
+{ { "bow", "лук" }, "стрелы" },
+{ { "revolver", "револьвер", "python", "magnum", "магнум" }, ".44" },
+{ { "deagle", "desert eagle", "пустынный орёл" }, ".50" },
+{ { "pistol", "пистолет", "glock", "1911", "colt", "makarov", "макаров", "smg", "uzi", "mp5", "mp7", "mp9", "tec9", "vector", "mac10", "пп" }, "9×19мм" },
+{ { "shotgun", "дробовик", "pump", "обрез", "mossberg", "spas", "12g", "12 gauge", "sawed", "double barrel", "двуствол" }, "12 калибр" },
+{ { "sniper", "снайп", "awp", "mosin", "мосин", "kar98", "svd", "свд", "dragunov", "винтов", "bolt", "rpd" }, "7.62мм" },
+{ { "assault", "автомат", "rifle", "ak", "akm", "м4", "m4", "famas", "galil", "fnc", "aug", "ауг", "scar", "скар", "lmg", "m249", "пулемёт" }, "5.56мм" },
+}
+local function fustAmmoTypeFromInst(inst)
+if typeof(inst) ~= "Instance" then
+return nil
+end
+for _, k in ipairs(FUST_AMMO_TYPE_ATTRS) do
+local okA, av = pcall(function()
+return inst:GetAttribute(k)
+end)
+if okA and type(av) == "string" and av ~= "" then
+return av
+end
+local okC, ch = pcall(function()
+return inst:FindFirstChild(k)
+end)
+if okC and ch then
+local okV, cv = pcall(function()
+return ch.Value
+end)
+if okV and type(cv) == "string" and cv ~= "" then
+return cv
+end
+end
+end
+return nil
+end
+function fustReadAmmoType(tool)
+if typeof(tool) ~= "Instance" then
+return nil
+end
+local direct = fustAmmoTypeFromInst(tool)
+if direct then
+return direct
+end
+for _, cname in ipairs(FUST_AMMO_TYPE_CONTAINERS) do
+local okC, cont = pcall(function()
+return tool:FindFirstChild(cname)
+end)
+if okC and cont then
+local v = fustAmmoTypeFromInst(cont)
+if v then
+return v
+end
+end
+end
+-- эвристика по названию (все результаты — догадка, помечаем ?)
+local nm = string.lower(tostring(tool.Name))
+local nm2 = string.gsub(nm, "[%s%-_%.]", "")
+for _, row in ipairs(FUST_AMMO_TYPE_HEUR) do
+for _, kw in ipairs(row[1]) do
+local kw2 = string.gsub(kw, "%s", "")
+if string.find(nm, kw, 1, true) or string.find(nm2, kw2, 1, true) then
+return row[2] .. " (?)"
+end
+end
+end
+return nil
+end
 function hudSnap(corner)
 if not hudFrame then
 return
@@ -2319,12 +2958,6 @@ line.TextSize = size
 line.TextTransparency = textT
 line.TextColor3 = (line == hudLineAdmin) and Color3.fromRGB(255, 80, 80) or colText
 end
-end
-if hudPinBtn then
-pcall(function()
-hudPinBtn.TextSize = size
-hudPinBtn.TextTransparency = textT
-end)
 end
 local bg = math.clamp(S.HUD.BgTransparency or 0.35, 0, 0.95)
 if S.HUD.ShowBg then
@@ -2430,34 +3063,9 @@ hudLinePlayers = makeLine("Игроки —")
 hudLineAdmin = makeLine("АДМИН —")
 -- 0.67: строка «Оружие и патроны» (из списка FireHub: weapon info + ammo)
 hudLineWeapon = makeLine("Оружие —")
--- 0.66: строка-кнопка «ЗАМОРОЗКА» внизу панели — движение панели
--- замораживается/отмораживается прямо с экрана
-hudPinBtn = Instance.new("TextButton")
-hudPinBtn.Name = "PinBtn"
-hudPinBtn.LayoutOrder = 7
-hudPinBtn.BackgroundTransparency = 1
-hudPinBtn.Font = Enum.Font.Code
-hudPinBtn.TextSize = 10
-hudPinBtn.TextXAlignment = Enum.TextXAlignment.Left
-hudPinBtn.AutomaticSize = Enum.AutomaticSize.XY
-hudPinBtn.Size = UDim2.new(0, 0, 0, 0)
-hudPinBtn.AutoButtonColor = false
-hudPinBtn.Active = true
-hudPinBtn.Text = "ЗАМОРОЗКА: выкл"
-hudPinBtn.Parent = hudFrame
-hudPinBtn.MouseButton1Click:Connect(function()
-local want = not S.HUD.Pinned
-local handled = false
-if UIRegistry.HUDPinned and UIRegistry.HUDPinned.Set then
-pcall(function() UIRegistry.HUDPinned:Set(want) end)
-handled = true
-end
-if not handled then
-S.HUD.Pinned = want
-journal("HUD " .. (want and "ЗАМОРОЖЕН — перетаскивание выкл" or "ОТКРЕПЛЁН — можно двигать"))
-hudPinSync()
-end
-end)
+-- 0.71: строка-кнопка «ЗАМОРОЗКА» внизу панели УБРАНА (заказ юзера —
+-- случайно задевается при игре с телефона). Закрепление ХУДа — только
+-- тумблером «Заморозить HUD» в меню (ESP -> HUD на экране).
 end)
 if not okGui or not hudFrame then
 warn("[FUST] HUD не создался в этом экзекуторе")
@@ -2487,18 +3095,8 @@ end
 end)
 FUST_FloatKeepAdd(hudFrame) -- 0.62: микро-HUD возвращается в экран при повороте
 hudApplyStyle()
-hudPinSync()
 hudFrame.InputBegan:Connect(function(input)
-if S.HUD.Pinned then return end -- 0.60: заморозка HUD
-if hudPinBtn and input.Position then
--- 0.66: тап по кнопке ЗАМОРОЗКА — не драг панели
-local pp = input.Position
-local pb = hudPinBtn.AbsolutePosition
-local ps = hudPinBtn.AbsoluteSize
-if pp.X >= pb.X and pp.X <= pb.X + ps.X and pp.Y >= pb.Y and pp.Y <= pb.Y + ps.Y then
-return
-end
-end
+if S.HUD.Pinned then return end -- 0.60: закрепление HUD (тумблер в меню)
 if input.UserInputType == Enum.UserInputType.MouseButton1
 or input.UserInputType == Enum.UserInputType.Touch then
 hudDragging = true
@@ -2629,6 +3227,15 @@ hudLineWeapon.Text = "Оружие —"
 hudLineWeapon.TextColor3 = Color3.fromRGB(235, 235, 240)
 else
 local wtxt = "Оружие: " .. wid
+-- 0.79 ТЗ 16: тип боеприпасов в строке оружия
+if S.HUD.ShowAmmoType then
+local wchar = LocalPlayer.Character
+local wtool = wchar and wchar:FindFirstChildOfClass("Tool")
+local wtype = fustReadAmmoType(wtool)
+if wtype then
+wtxt = wtxt .. " | " .. wtype
+end
+end
 if wammo ~= nil then
 wtxt = wtxt .. " | патроны " .. tostring(wammo)
 if wcap ~= nil then
@@ -2676,16 +3283,17 @@ S.HUD.Size = Value
 hudApplyStyle()
 end
 })
--- 0.60: ЗАМОРОЗКА HUD — запрет случайного перетаскивания (телефон)
+-- 0.60: ЗАКРЕПИТЬ HUD — запрет случайного перетаскивания (телефон).
+-- 0.71: единственный способ закрепления — ЭТОТ тумблер в меню
+-- (кнопка на самом ХУДе убрана по заказу юзера).
 UIRegistry.HUDPinned = HudSection:Toggle({
-Name = "Заморозить HUD",
+Name = "Закрепить HUD на месте",
 Flag = "HUDPinned",
-Info = "Заморозка на одном месте: HUD нельзя случайно сдвинуть пальцем/мышью (перетаскивание выключено). Сними галочку — двигать снова можно.",
+Info = "HUD полностью плавает по экрану (мышь/палец, не уходит за край, позиция запоминается). Эта галочка закрепляет его на одном месте — случайно не сдвинешь при игре с телефона. Снял галочку — снова можно двигать.",
 Default = false,
 Callback = function(state)
 S.HUD.Pinned = state
-journal("HUD " .. (state and "ЗАМОРОЖЕН — перетаскивание выкл" or "ОТКРЕПЛЁН — можно двигать"))
-hudPinSync()
+journal("HUD " .. (state and "ЗАКРЕПЛЁН — перетаскивание выкл" or "ОТКРЕПЛЁН — можно двигать"))
 end
 })
 UIRegistry.HUDBgTransparency = HudSection:Slider({
@@ -2764,6 +3372,17 @@ hudApplyStyle()
 journal("HUD ОРУЖИЕ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
+-- 0.79 ТЗ 16: тип патронов в строке оружия
+UIRegistry.HUDShowAmmoType = HudSection:Toggle({
+Name = "Тип патронов в HUD",
+Flag = "HUDShowAmmoType",
+Info = "К строке оружия добавляется тип боеприпасов: «Оружие: AK | 5.56мм (?) | патроны 25/30». Тип читается из данных оружия (атрибуты AmmoType/Caliber/… — только чтение); если игра его не отдаёт — подбирается по названию с пометкой (?): это догадка, не данные игры.",
+Default = true,
+Callback = function(state)
+S.HUD.ShowAmmoType = state
+journal("HUD ТИП ПАТРОНОВ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
 UIRegistry.HUDAmmoWarn = HudSection:Slider({
 Name = "Мало патронов: порог",
 Flag = "HUDAmmoWarn",
@@ -2806,6 +3425,7 @@ S.HUD.ShowBg = state
 hudApplyStyle()
 end
 })
+HudSection:Label("0.79 ТЗ 16: тип патронов в строке оружия (тумблер выше); цвета HUD, админ-чек и закрепление теперь сохраняются в конфиг; цвет прицела (Аимбот -> Прицел) тоже. Оружие N/M + порог «мало» + размер текста + прицел CS2 — работали и раньше.")
 if S.HUD.Enabled then
 task.defer(function()
 pcall(hudEnsure)
@@ -3094,130 +3714,4 @@ if now - furnitureChamsAt < 1.5 then
 return
 end
 furnitureChamsAt = now
-for i = #furnitureList, 1, -1 do
-local inst = furnitureList[i]
-if not inst.Parent or not inst:IsDescendantOf(Workspace) then
-furnitureListSet[inst] = nil
-table.remove(furnitureList, i)
-end
-end
-for _, tag in ipairs(FURNITURE_TAGS) do
-local okT, tagged = pcall(CollectionService.GetTagged, CollectionService, tag)
-if okT and type(tagged) == "table" then
-for _, inst in ipairs(tagged) do
-if inst.Parent and (inst:IsA("Model") or inst:IsA("BasePart")) then
-furnitureAdd(inst)
-end
-end
-end
-end
-local myChar = LocalPlayer.Character
-local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-local list = {}
-if myRoot then
-for _, inst in ipairs(furnitureList) do
-local okD, d = pcall(function()
-return (inst:GetPivot().Position - myRoot.Position).Magnitude
-end)
-if okD and d then
-table.insert(list, { inst = inst, d = d })
-end
-end
-table.sort(list, function(a, b)
-return a.d < b.d
-end)
-else
-for _, inst in ipairs(furnitureList) do
-table.insert(list, { inst = inst, d = 0 })
-end
-end
-local POOL_MAX = 20
-for i = 1, math.min(#list, POOL_MAX) do
-local inst = list[i].inst
-local h = furnitureChamsPool[i]
-if not h then
-local okH, created = pcall(function()
-local nh = Instance.new("Highlight")
-nh.Name = "PETUH_FurnitureChams"
-nh.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-nh.FillTransparency = FurnitureChams.Transparency
-nh.OutlineTransparency = 0
-nh.Parent = Workspace
-return nh
-end)
-if okH and created then
-h = created
-furnitureChamsPool[i] = created
-end
-end
-if h then
-pcall(function()
-h.Adornee = inst
-h.FillColor = FurnitureChams.Color
-h.OutlineColor = FurnitureChams.Color
-h.FillTransparency = FurnitureChams.Transparency
-h.Enabled = true
-end)
-if not h.Parent then
--- игра сносит Highlight — чамсы мебели невозможны, глушим честно
-FurnitureChams.Enabled = false
-furniturePoolWanted = false
-if UIRegistry.FurnitureChams and UIRegistry.FurnitureChams.Set then
-pcall(function() UIRegistry.FurnitureChams:Set(false) end)
-end
-warn("[FUST] МЕБЕЛЬ: Highlight сносится игрой — чамсы мебели отключены")
-break
-end
-end
-end
-for i = math.min(#list, POOL_MAX) + 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-furniturePoolWanted = true
-end
-task.spawn(function()
-while getgenv().FUST_SESSION == FUST_SESSION do
-pcall(furnitureChamsTick)
-task.wait(0.5)
-end
-end)
-FurnSection = EspPage:Section({ Name = "Мебель (чамсы)", Tab = "Лут", Side = 2 })
-UIRegistry.FurnitureChams = FurnSection:Toggle({
-Name = "Чамсы мебели",
-Flag = "FurnitureChams",
-Info = "Чамсы мебели: шкафы, ящики, локеры, стеллажи, комоды, кровати, двери. Пул из 20 Highlight'ов — подсвечены ближайшие. Скан идёт один раз при включении, новые объекты ловятся на лету.",
-Default = false,
-Callback = function(state)
-FurnitureChams.Enabled = state
-if state then
-furnitureScanChunked()
-else
-furniturePoolWanted = false
-for i = 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-end
-journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.FurnitureChamsColor = UIRegistry.FurnitureChams:Colorpicker({
-Flag = "FurnitureChamsColor",
-Default = Color3.fromRGB(100, 200, 255),
-Callback = function(c) FurnitureChams.Color = c end
-})
-UIRegistry.FurnitureChamsTransparency = FurnSection:Slider({
-Name = "Прозрачность чамсов мебели",
-Flag = "FurnitureChamsTransparency",
-Info = "Плотность заливки мебели: 0 — плотная, 0.95 — еле заметная. Рекомендую 0.4.",
-Default = 0.4,
-Min = 0,
-Max = 0.95,
-Decimals = 0.05,
-Callback = function(v)
-FurnitureChams.T
+for i = #furnitureList, 1, -1
