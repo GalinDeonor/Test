@@ -1,4 +1,77 @@
-tFrames = 0
+И-ТРЯСКА " .. (state and "ВКЛ" or "ВЫКЛ"))
+print("[FUST] Анти-тряска " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AntiShakeRoll = RecoilSection:Toggle({
+Name = "АТ: крен",
+Flag = "AntiShakeRoll",
+Info = "Гасит наклон камеры вбок (крен) после выстрела.",
+Default = true,
+Callback = function(state)
+AntiShake.Roll = state
+journal("АТ крен " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AntiShakePosition = RecoilSection:Toggle({
+Name = "АТ: дёрганье позиции",
+Flag = "AntiShakePosition",
+Info = "Гасит дёрганье позиции камеры.",
+Default = true,
+Callback = function(state)
+AntiShake.Position = state
+journal("АТ позиция " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AntiShakeOscillation = RecoilSection:Toggle({
+Name = "АТ: дрожь прицела",
+Flag = "AntiShakeOscillation",
+Info = "Гасит дрожь прицела (осцилляцию).",
+Default = true,
+Callback = function(state)
+AntiShake.Oscillation = state
+journal("АТ дрожь " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+function AR_DriftPass()
+if not (AntiRecoil.Enabled and AntiRecoil.Drift) then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+if os.clock() < AR_AimBusyUntil then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+if os.clock() >= FUST_FireUntil then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+local camera = Workspace.CurrentCamera
+local myChar = LocalPlayer.Character
+local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
+if not (camera and myTool) then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+pcall(function()
+local pitch = camera.CFrame.LookVector.Y
+local now = os.clock()
+if AR_LastPitch then
+local d = pitch - AR_LastPitch
+if d < -0.00005 or d > math.rad(2.5) then
+AR_DriftFrames = 0
+AR_Anchor = nil
+elseif d > 0.0001 then
+AR_LastDriftAt = now
+AR_DriftFrames = AR_DriftFrames + 1
+if not AR_Anchor then
+AR_Anchor = pitch - d
+end
+if AR_DriftFrames >= 2 then
+FUST_FireUntil = math.max(FUST_FireUntil, now + 0.35)
+end
+else
+if now - AR_LastDriftAt > 0.25 then
+AR_DriftFrames = 0
 AR_Anchor = nil
 end
 end
@@ -564,7 +637,7 @@ end
 -- 0.53: ДВИЖОК ПРИЦЕЛА ИЗ VOMAGLA (1-в-1): крест из 4 Drawing-линий,
 -- вращение, пульс зазора, радуга, точка-квадрат, следование за целью
 -- или за точкой аима (гладко, через exp-лерп). Старый CS2-прицел убран.
-CH = {
+CH = CH or {
 Enabled = false,
 Color = Color3.new(1, 1, 1),
 Rainbow = false,
@@ -2866,7 +2939,7 @@ end
 end
 if afCanFire then
 local now = os.clock()
-if now - AF_LastShot >= AutoFire.Delay then
+if now - AF_LastShot >= AutoFire.Delay + math.random() * 0.015 then
 AF_LastShot = now
 AF_LastTargetPart = part
 pcall(function()
@@ -2955,7 +3028,7 @@ end
 -- лут (мешки+контейнеры). Плавное движение меток — лерп каждый кадр,
 -- тяжёлое сканирование мира раз в 0.25 c. Стрелки за экраном —
 -- Drawing-треугольники (пул 16). БЕЗ хуков, БЕЗ task.wait в рендере.
-RD = {
+RD = RD or {
 Enabled = false,
 Players = true,
 NPC = false,
@@ -2980,7 +3053,7 @@ ColorMetal = Color3.fromRGB(150, 200, 230),
 ColorSulfur = Color3.fromRGB(255, 230, 90),
 ColorTrees = Color3.fromRGB(120, 255, 120),
 }
-OSA = {
+OSA = OSA or {
 Enabled = false,
 Size = 10,
 Pad = 12,
@@ -3541,7 +3614,7 @@ end)
 -- внутри RenderStepped, сканы Workspace — только по тумблеру и не каждый
 -- кадр (уроки E-03/E-15), лимиты на пулы, cleanup при выгрузке.
 -- ============================================================
-TR = {
+TR = TR or {
 Enabled = false, Origin = "Низ экрана", Thickness = 1, Transparency = 0.3,
 Color = Color3.fromRGB(255, 80, 80), Rainbow = false, RainbowSpeed = 2, Range = 800,
 -- 0.80 ТЗ 11 — хвосты трассеров:
@@ -3551,14 +3624,14 @@ VisOnly = false, -- прятать линии до игроков за стен�
 -- 0.75 ТЗ 10 (Looking At You): +VisOnly (только видимые, wallcheck через
 -- espVisState — переиспользование, как InvHUD в 0.74); цвета статусов
 -- существовали как поля, теперь ещё и настраиваются колорпикерами в меню.
-LAY = {
+LAY = LAY or {
 Enabled = false, Threshold = 0.95, TextSize = 12,
 ColorLooking = Color3.fromRGB(255, 80, 80),
 ColorMaybe = Color3.fromRGB(255, 200, 80),
 ColorNot = Color3.fromRGB(140, 140, 150),
 VisOnly = false, -- 0.75 ТЗ 10: показывать только игроков с прямой видимостью
 }
-SE = {
+SE = SE or {
 Enabled = false, Box = true, Name = true, Health = true, Tracer = false,
 Color = Color3.fromRGB(80, 190, 255), -- legacy: при загрузке старого конфига
 -- раскидывается во все 6 цветов, если отдельных нет
@@ -3578,7 +3651,7 @@ ColorChams = Color3.fromRGB(80, 190, 255),
 ColorSkeleton = Color3.fromRGB(255, 255, 255),
 }
 -- 0.76 WEAPON CHAMS (заказ: «чамсы на чужое и свое оружие»)
-WC = {
+WC = WC or {
 SelfEnabled = false, -- Highlight на Tool у LocalPlayer
 EnemyEnabled = false, -- Highlight на Tool у видимых игроков
 ColorSelf = Color3.fromRGB(80, 255, 120), -- зелёный (своё)
@@ -4861,45 +4934,4 @@ end)
 getgenv().FUST_ExtraCleanup = function()
 TR.Enabled = false
 LAY.Enabled = false
-SE.Enabled = false
-RES.Enabled = false
-WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
-WC.SelfEnabled = false -- 0.76: weapon chams self off
-WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
-if extraConn then
-pcall(function() extraConn:Disconnect() end)
-extraConn = nil
-end
-for i = 1, TR_POOL do
-local l = trPool[i]
-if l and l ~= false then
-pcall(function() l:Remove() end)
-end
-trPool[i] = nil
-end
-pcall(resClear)
-pcall(wespClear) -- 0.73: снять все подписи World ESP
--- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
-pcall(function()
-for _, obj in pairs(seDraw) do
-if type(obj) == "table" then
--- пул линий скелета
-for _, l in ipairs(obj) do
-pcall(function() l:Remove() end)
-end
-else
-pcall(function() obj:Remove() end)
-end
-end
-end)
-seDraw = {}
-layClear()
-if layGui then
-pcall(function() layGui:Destroy() end)
-layGui = nil
-end
--- 0.76: чистим Self-Chams Highlight на своём персонаже
-pcall(function()
-local mc = LocalPlayer.Character
-if mc then
-local sc = mc:FindFirstChild("FUST_SelfChams
+SE.Enabled

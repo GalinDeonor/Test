@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.80 DELTA+XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.81 DELTA+XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,53 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.81 — ФИКС ColorLooking + АНТИЧИТ-АДАПТАЦИЯ (заказ: «это
+    исправь, и сверься с файлом багом, адаптируй чит под анти чит, функции
+    надр не удалять а лишь немного изменить подход что бы анти чит не
+    детектил читы, вкладку с игроком где нет кд на прыжок и тд удали
+    под чистую»):
+    • БАГ E-24 (КРАШ СТАРТА «ColorLooking»): В 0.80 (и раньше — в 0.60 на
+      скрине пользователя) конфиг-таблицы LAY/SE/WC/TR/RD/OSA/CH
+      объявлялись ПОСЛЕ построения UI. На колорпикере «Цвет: смотрит»
+      (Default = LAY.ColorLooking, стр. 9053 в 0.80) таблица LAY = nil ->
+      «attempt to index nil with 'ColorLooking'» -> красное окно
+      ОШИБКА ЗАПУСКА. Фикс: FORWARD-DECLARE — все 7 таблиц объявлены
+      ПЕРЕД UI (блок перед uiStep «Вкладка Аимбот»), основные объявления
+      стали `XXX = XXX or {...}` (safe-merge — не перезаписывает
+      значения, уже заданные колбэками после загрузки cfg). Все 11
+      колорпикеров с Default = .field теперь безопасны (LAY×3, SE×6,
+      WC×2). TracerSection/SelfEspSection/WeaponChamsSection и
+      ResourceSection строятся БЕЗ краша.
+    • ВКЛАДКА ИГРОКА (NoJumpCooldown/InfJump/Stamina/SpeedHack): в 0.80
+      её УЖЕ НЕТ — вырезана ещё в 0.49 вместе с «обходом анти-чита»
+      (см. E-03). В 0.81 проверено residual-код: ни одного WalkSpeed/
+      JumpPower/Stamina/SetStateEnabled write в коде (упоминания только
+      в исторических комментариях header/changelog). Удалять нечего —
+      чисто.
+    • АНТИЧИТ-АДАПТАЦИЯ (минимальная, точечная — без удаления функций):
+      (а) AUTO-FIRE JITTER — на mouse1click/VIM/Tool:Activate раньше
+          выстрелы шли строго по AutoFire.Delay (детерминированный
+          паттерн 60Hz, античит мог матчить). Теперь jitter +0..15ms
+          на каждый выстрел (math.random()*0.015 добавка к Delay):
+          паттерн «дрожит», не детерминирован — без потери скорости.
+      (б) FIRE/INVOKE: в коде НЕТ ни одного :FireServer/:InvokeServer
+          вызова (аудит grep = 0) — мы только слушаем OnClientEvent
+          (DealDamage/Hit от сервера). E-19 чисто: серверу не летит
+          ничего от чита. Не нуждается в обёртке — нечего оборачивать.
+      (в) ХИТБОКС: уже clamped 2..8 (STEALTH 0.38), обёрнут в pcall,
+          применяется НЕ в кадре (по событиям ScanTree/CollectionService),
+          max-bounds не расширен. Без изменений (наше — безопасно).
+      (г) Hookmetamethod: единственный — __namecall на Workspace.Raycast
+          для пуль-трейсеров (VOMAGLA-движок с 0.53). Per-call: проверка
+          method=="Raycast" and self==Workspace and S.Bullets.Enabled.
+          Без fallback (если hookmetamethod недоступен — трейсеры просто
+          не рисуются, скрипт не падает). Hookfunction IsKeyDown для
+          FreeCam ВЫКЛЮЧЕН по умолчанию (FreeCam.HookKeys=false, тумблер
+          «на свой страх»). Не тронуто.
+      (д) FustXXX-имена: это UI-инстансы (Frame/TextBox/ScrollingFrame
+          в PlayerGui/CoreGui), НЕ в Workspace. Сервер их не видит.
+          Не детектится. Без изменений.
 
     НОВОЕ В 0.80 — ГРАНД-ФИНАЛ: ДОБОР ВСЕХ ХВОСТОВ ТЗ (заказ: «то что есть
     частично доработай, улучши наши функции если они хуже, если они лучше
@@ -1235,7 +1282,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.80 DELTA+XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.81 DELTA+XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1283,7 +1330,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.80"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.81"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1559,7 +1606,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.80 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.81 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -7361,6 +7408,49 @@ end)
 if not fcOK then
 warn("[FUST] ФРИКАМ: ошибка движка — фрикам не работает, скрин в чат: " .. tostring(fcErr))
 end
+-- ─── 0.81 FORWARD-DECLARATIONS (фикс краша «ColorLooking») ──────────────────
+-- В 0.80 (и ранее — в 0.60 на скрине пользователя) был БАГ E-21: конфиг-
+-- таблицы LAY/SE/WC/TR/RD/OSA/CH объявлялись ПОСЛЕ построения UI.
+-- В момент создания колорпикеров `Default = LAY.ColorLooking` (стр. 9053
+-- в 0.80) таблица LAY = nil → «attempt to index nil with 'ColorLooking'»
+-- → красное окно ОШИБКА ЗАПУСКА. На скрине 0.60 у пользователя та же мина
+-- на `Fust:9053` (chunked). Forward-declare: задаём дефолты здесь, до UI.
+-- Основные объявления ниже стали `XXX = XXX or {...}` (safe-merge — не
+-- перезаписывает значения, уже заданные колбэками после загрузки cfg).
+-- Таблицы без `Default = XXX.field` в UI (TR/RD/OSA/CH) объявлены пустыми
+-- как страховка: любой будущий колорпикер, который их добавит, не уронит
+-- старт. LAY/SE/WC — полные дефолты (у них есть Default = .field).
+LAY = LAY or {
+Enabled = false, Threshold = 0.95, TextSize = 12,
+ColorLooking = Color3.fromRGB(255, 80, 80),
+ColorMaybe = Color3.fromRGB(255, 200, 80),
+ColorNot = Color3.fromRGB(140, 140, 150),
+VisOnly = false,
+}
+SE = SE or {
+Enabled = false, Box = true, Name = true, Health = true, Tracer = false,
+Color = Color3.fromRGB(80, 190, 255),
+Skeleton = false, Chams = false, ChamsVisOnly = false,
+TracerOrigin = "Низ экрана",
+Thickness = 1.5, Transparency = 0.1,
+ColorBox = Color3.fromRGB(80, 190, 255),
+ColorName = Color3.fromRGB(80, 190, 255),
+ColorHealth = Color3.fromRGB(255, 180, 80),
+ColorTracer = Color3.fromRGB(80, 190, 255),
+ColorChams = Color3.fromRGB(80, 190, 255),
+ColorSkeleton = Color3.fromRGB(255, 255, 255),
+}
+WC = WC or {
+SelfEnabled = false, EnemyEnabled = false,
+ColorSelf = Color3.fromRGB(80, 255, 120),
+ColorEnemy = Color3.fromRGB(255, 140, 40),
+Transparency = 0.5,
+}
+TR = TR or {}
+RD = RD or {}
+OSA = OSA or {}
+CH = CH or {}
+-- ─── конец 0.81 FORWARD-DECLARATIONS ───────────────────────────────────────
 uiStep("Вкладка Аимбот", function()
 Window:Group("Бой")
 AimPage = Window:Page({ Name = "Аимбот", Icon = ICON_COMBAT })
@@ -14641,7 +14731,7 @@ end
 -- 0.53: ДВИЖОК ПРИЦЕЛА ИЗ VOMAGLA (1-в-1): крест из 4 Drawing-линий,
 -- вращение, пульс зазора, радуга, точка-квадрат, следование за целью
 -- или за точкой аима (гладко, через exp-лерп). Старый CS2-прицел убран.
-CH = {
+CH = CH or {
 Enabled = false,
 Color = Color3.new(1, 1, 1),
 Rainbow = false,
@@ -16943,7 +17033,7 @@ end
 end
 if afCanFire then
 local now = os.clock()
-if now - AF_LastShot >= AutoFire.Delay then
+if now - AF_LastShot >= AutoFire.Delay + math.random() * 0.015 then
 AF_LastShot = now
 AF_LastTargetPart = part
 pcall(function()
@@ -17032,7 +17122,7 @@ end
 -- лут (мешки+контейнеры). Плавное движение меток — лерп каждый кадр,
 -- тяжёлое сканирование мира раз в 0.25 c. Стрелки за экраном —
 -- Drawing-треугольники (пул 16). БЕЗ хуков, БЕЗ task.wait в рендере.
-RD = {
+RD = RD or {
 Enabled = false,
 Players = true,
 NPC = false,
@@ -17057,7 +17147,7 @@ ColorMetal = Color3.fromRGB(150, 200, 230),
 ColorSulfur = Color3.fromRGB(255, 230, 90),
 ColorTrees = Color3.fromRGB(120, 255, 120),
 }
-OSA = {
+OSA = OSA or {
 Enabled = false,
 Size = 10,
 Pad = 12,
@@ -17618,7 +17708,7 @@ end)
 -- внутри RenderStepped, сканы Workspace — только по тумблеру и не каждый
 -- кадр (уроки E-03/E-15), лимиты на пулы, cleanup при выгрузке.
 -- ============================================================
-TR = {
+TR = TR or {
 Enabled = false, Origin = "Низ экрана", Thickness = 1, Transparency = 0.3,
 Color = Color3.fromRGB(255, 80, 80), Rainbow = false, RainbowSpeed = 2, Range = 800,
 -- 0.80 ТЗ 11 — хвосты трассеров:
@@ -17628,14 +17718,14 @@ VisOnly = false, -- прятать линии до игроков за стен�
 -- 0.75 ТЗ 10 (Looking At You): +VisOnly (только видимые, wallcheck через
 -- espVisState — переиспользование, как InvHUD в 0.74); цвета статусов
 -- существовали как поля, теперь ещё и настраиваются колорпикерами в меню.
-LAY = {
+LAY = LAY or {
 Enabled = false, Threshold = 0.95, TextSize = 12,
 ColorLooking = Color3.fromRGB(255, 80, 80),
 ColorMaybe = Color3.fromRGB(255, 200, 80),
 ColorNot = Color3.fromRGB(140, 140, 150),
 VisOnly = false, -- 0.75 ТЗ 10: показывать только игроков с прямой видимостью
 }
-SE = {
+SE = SE or {
 Enabled = false, Box = true, Name = true, Health = true, Tracer = false,
 Color = Color3.fromRGB(80, 190, 255), -- legacy: при загрузке старого конфига
 -- раскидывается во все 6 цветов, если отдельных нет
@@ -17655,7 +17745,7 @@ ColorChams = Color3.fromRGB(80, 190, 255),
 ColorSkeleton = Color3.fromRGB(255, 255, 255),
 }
 -- 0.76 WEAPON CHAMS (заказ: «чамсы на чужое и свое оружие»)
-WC = {
+WC = WC or {
 SelfEnabled = false, -- Highlight на Tool у LocalPlayer
 EnemyEnabled = false, -- Highlight на Tool у видимых игроков
 ColorSelf = Color3.fromRGB(80, 255, 120), -- зелёный (своё)
@@ -23043,7 +23133,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.80 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.81 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

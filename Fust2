@@ -1,3 +1,134 @@
+ut.UserInputState == Enum.UserInputState.End then
+Dragging = false
+InputChanged:Disconnect()
+InputChanged = nil
+end
+end)
+end
+end)
+Library:Connect(UserInputService.InputChanged, function(Input)
+if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
+if Dragging then
+Set(Input)
+end
+end
+end)
+return Dragging
+end
+Instances.MakeResizeable = function(self, Minimum, Maximum)
+if not self.Instance then
+return
+end
+local Gui = self.Instance
+local Resizing = false
+local CurrentSide = nil
+local StartMouse = nil
+local StartPosition = nil
+local StartSize = nil
+local EdgeThickness = 2
+local MakeEdge = function(Name, Position, Size)
+local Button = Instances:Create("TextButton", {
+Name = "\0",
+Size = Size,
+Position = Position,
+BackgroundColor3 = FromRGB(166, 147, 243),
+BackgroundTransparency = 1,
+Text = "",
+BorderSizePixel = 0,
+AutoButtonColor = false,
+Parent = Gui,
+ZIndex = 99999,
+}) Button:AddToTheme({BackgroundColor3 = "Accent"})
+return Button
+end
+local Edges = {
+{Button = MakeEdge(
+"Left",
+UDim2New(0, 0, 0, 0),
+UDim2New(0, EdgeThickness, 1, 0)),
+Side = "L"
+},
+{Button = MakeEdge(
+"Right",
+UDim2New(1, -EdgeThickness, 0, 0),
+UDim2New(0, EdgeThickness, 1, 0)),
+Side = "R"
+},
+{Button = MakeEdge(
+"Top", UDim2New(0, 0, 0, 0),
+UDim2New(1, 0, 0, EdgeThickness)),
+Side = "T"
+},
+{Button = MakeEdge(
+"Bottom",
+UDim2New(0, 0, 1, -EdgeThickness),
+UDim2New(1, 0, 0, EdgeThickness)),
+Side = "B"
+},
+}
+local BeginResizing = function(Side)
+Resizing = true
+CurrentSide = Side
+StartMouse = UserInputService:GetMouseLocation()
+StartPosition = Vector2New(Gui.Position.X.Offset, Gui.Position.Y.Offset)
+StartSize = Vector2New(Gui.Size.X.Offset, Gui.Size.Y.Offset)
+for Index, Value in Edges do
+Value.Button.Instance.BackgroundTransparency = (Value.Side == Side) and 0 or 1
+end
+end
+local EndResizing = function()
+Resizing = false
+CurrentSide = nil
+for Index, Value in Edges do
+Value.Button.Instance.BackgroundTransparency = 1
+end
+end
+for Index, Value in Edges do
+Value.Button:Connect("InputBegan", function(Input)
+if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+BeginResizing(Value.Side)
+end
+end)
+end
+Library:Connect(UserInputService.InputEnded, function(Input)
+if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+if Resizing then
+EndResizing()
+end
+end
+end)
+Library:Connect(RunService.RenderStepped, function()
+if not Resizing or not CurrentSide then
+return
+end
+local MouseLocation = UserInputService:GetMouseLocation()
+local dx = MouseLocation.X - StartMouse.X
+local dy = MouseLocation.Y - StartMouse.Y
+local x, y = StartPosition.X, StartPosition.Y
+local w, h = StartSize.X, StartSize.Y
+if CurrentSide == "L" then
+x = StartPosition.X + dx
+w = StartSize.X - dx
+elseif CurrentSide == "R" then
+w = StartSize.X + dx
+elseif CurrentSide == "T" then
+y = StartPosition.Y + dy
+h = StartSize.Y - dy
+elseif CurrentSide == "B" then
+h = StartSize.Y + dy
+end
+if w < Minimum.X then
+if CurrentSide == "L" then
+x = x - (Minimum.X - w)
+end
+w = Minimum.X
+end
+if h < Minimum.Y then
+if CurrentSide == "T" then
+y = y - (Minimum.Y - h)
+end
+h = Minimum.Y
+end
 self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2FromOffset(x, y)})
 self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2FromOffset(w, h)})
 end)
@@ -4521,60 +4652,4 @@ speedPlus.TextSize = 16
 speedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
 speedPlus.AutoButtonColor = false
 speedPlus.Parent = speedBar
-applyLiquidGlass(speedPlus, 0.22, Color3.fromRGB(50, 18, 18))
-bindButtonBounce(speedPlus)
-local function bindHoldStep(button, delta)
-local isHolding = false
-local function applyStep()
-flySpeed = math.clamp(flySpeed + delta, minSpeed, maxSpeed)
-FreeCam.Speed = flySpeed
-speedLabel.Text = "SPD: " .. tostring(flySpeed)
-end
-button.MouseButton1Down:Connect(function()
-isHolding = true
-applyStep()
-task.delay(0.3, function()
-while isHolding do
-applyStep()
-task.wait(0.06)
-end
-end)
-end)
-local function release()
-isHolding = false
-end
-button.MouseButton1Up:Connect(release)
-button.MouseLeave:Connect(release)
-end
-bindHoldStep(speedMinus, -speedStep)
-bindHoldStep(speedPlus, speedStep)
--- 0.55: ПАНЕЛЬ CAM = МЕНЮ ФРИКАМА. Состав (по приказу):
---   крестик «X» в ПРАВОМ ВЕРХНЕМ углу — скрыть меню;
---   FLY — вкл/выкл полёта (полёт больше НЕ на тапе по кнопке CAM!);
---   скорость −/+ (как была); SAVE POS — сохранить позицию;
---   TP CAM TO POS — телепорт КАМЕРЫ в сохранённую точку.
--- Кнопку «TELEPORT TO CAM» (телепорт ПЕРСОНАЖА к камере) УДАЛИЛИ.
-local titleLbl = Instance.new("TextLabel")
-titleLbl.Name = "Title"
-titleLbl.Size = UDim2.new(1, -70, 0, 22)
-titleLbl.Position = UDim2.new(0, 8, 0, 4)
-titleLbl.BackgroundTransparency = 1
-titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 13
-titleLbl.TextColor3 = Color3.fromRGB(255, 120, 120)
-titleLbl.Text = "ФРИКАМ"
-titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-titleLbl.Parent = hudInner
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "CloseBtn"
-closeBtn.Size = UDim2.new(0, 24, 0, 24)
-closeBtn.Position = UDim2.new(1, -30, 0, 4)
-closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
-closeBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
-closeBtn.AutoButtonColor = false
-closeBtn.Parent = hudInner
-applyLiquidGlass(closeBtn, 0.20, Color3.fromRGB(45, 12, 12), FC_RED)
-bindButtonBounce(closeBtn)
-l
+applyLiquidGlass(speedPlus, 0.22, Color3.fromRGB(50, 18,

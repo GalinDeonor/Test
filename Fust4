@@ -1,4 +1,123 @@
- do
+)
+
+-- =============================================================
+-- 0.53: ЧАМСЫ МЕБЕЛИ — ВОЗВРАТ из 0.45 (0.39v6, был вырезан в 0.49).
+-- Шкафы/ящики/локеры/стеллажи/комоды/кровати/двери. Пул 20 Highlight'ов,
+-- подсвечиваются ближайшие. Скан БЕЗ E-15: один раз при включении чанками
+-- + новые объекты через DescendantAdded и теги CollectionService.
+uiStep("Чамсы мебели", function()
+FurnitureChams = { Enabled = false, Color = Color3.fromRGB(100, 200, 255), Transparency = 0.4 }
+FURNITURE_PATTERNS = {
+"шкаф", "стеллаж", "ящик", "сундук", "контейнер", "локер", "locker",
+"металлический шкаф", "metal cabinet", "шкаф для базы", "base cabinet",
+"гардероб", "wardrobe", "closet", "полка", "shelf", "комод", "chest",
+"тумба", "стол", "table", "стул", "chair", "кровать", "bed", "диван", "couch",
+"дверь", "door", "ворота", "gate",
+}
+FURNITURE_TAGS = { "FustFurniture", "FustContainer", "FustStorage", "Furniture", "Container" }
+local furnitureList = {}
+local furnitureListSet = {}
+local furnitureChamsPool = {}
+local furnitureChamsAt = 0
+local furnitureScanDone = false
+local furniturePoolWanted = false
+local function furnitureMatches(name)
+local n = string.lower(tostring(name or ""))
+if n == "" then
+return false
+end
+for _, pat in ipairs(FURNITURE_PATTERNS) do
+if string.find(n, pat, 1, true) then
+return true
+end
+end
+return false
+end
+local function furnitureAdd(inst)
+if not inst or not inst.Parent then
+return
+end
+if not (inst:IsA("Model") or inst:IsA("BasePart")) then
+return
+end
+if furnitureListSet[inst] then
+return
+end
+if not inst:IsDescendantOf(Workspace) then
+return
+end
+furnitureListSet[inst] = true
+table.insert(furnitureList, inst)
+end
+local function furnitureScanChunked()
+if furnitureScanDone then
+return
+end
+furnitureScanDone = true
+task.spawn(function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+return
+end
+local okD, objs = pcall(function()
+return Workspace:GetDescendants()
+end)
+if not okD or type(objs) ~= "table" then
+return
+end
+local i = 0
+for _, d in ipairs(objs) do
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+return
+end
+pcall(function()
+if d:IsA("Model") or d:IsA("BasePart") then
+if furnitureMatches(d.Name) then
+furnitureAdd(d)
+end
+end
+end)
+i = i + 1
+if i % 500 == 0 then
+task.wait()
+end
+end
+print("[FUST] МЕБЕЛЬ: первичный скан завершён, найдено: " .. tostring(#furnitureList))
+furnitureChamsAt = 0
+end)
+end
+pcall(function()
+Library:Connect(Workspace.DescendantAdded, function(inst)
+if not FurnitureChams.Enabled then
+return
+end
+task.defer(function()
+pcall(function()
+if inst and (inst:IsA("Model") or inst:IsA("BasePart")) and furnitureMatches(inst.Name) then
+furnitureAdd(inst)
+end
+end)
+end)
+end)
+end)
+local function furnitureChamsTick()
+if not FurnitureChams.Enabled then
+if furniturePoolWanted then
+for i = 1, #furnitureChamsPool do
+pcall(function()
+furnitureChamsPool[i].Enabled = false
+furnitureChamsPool[i].Adornee = nil
+end)
+end
+furniturePoolWanted = false
+end
+return
+end
+local now = os.clock()
+if now - furnitureChamsAt < 1.5 then
+return
+end
+furnitureChamsAt = now
+for i = #furnitureList, 1, -1 do
 local inst = furnitureList[i]
 if not inst.Parent or not inst:IsDescendantOf(Workspace) then
 furnitureListSet[inst] = nil
@@ -3678,77 +3797,4 @@ Info = "Анти-тряска при выстреле: гасит крен, дё
 Default = false,
 Callback = function(state)
 AntiShake.Enabled = state
-journal("АНТИ-ТРЯСКА " .. (state and "ВКЛ" or "ВЫКЛ"))
-print("[FUST] Анти-тряска " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AntiShakeRoll = RecoilSection:Toggle({
-Name = "АТ: крен",
-Flag = "AntiShakeRoll",
-Info = "Гасит наклон камеры вбок (крен) после выстрела.",
-Default = true,
-Callback = function(state)
-AntiShake.Roll = state
-journal("АТ крен " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AntiShakePosition = RecoilSection:Toggle({
-Name = "АТ: дёрганье позиции",
-Flag = "AntiShakePosition",
-Info = "Гасит дёрганье позиции камеры.",
-Default = true,
-Callback = function(state)
-AntiShake.Position = state
-journal("АТ позиция " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AntiShakeOscillation = RecoilSection:Toggle({
-Name = "АТ: дрожь прицела",
-Flag = "AntiShakeOscillation",
-Info = "Гасит дрожь прицела (осцилляцию).",
-Default = true,
-Callback = function(state)
-AntiShake.Oscillation = state
-journal("АТ дрожь " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-function AR_DriftPass()
-if not (AntiRecoil.Enabled and AntiRecoil.Drift) then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-if os.clock() < AR_AimBusyUntil then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-if os.clock() >= FUST_FireUntil then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-local camera = Workspace.CurrentCamera
-local myChar = LocalPlayer.Character
-local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
-if not (camera and myTool) then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-pcall(function()
-local pitch = camera.CFrame.LookVector.Y
-local now = os.clock()
-if AR_LastPitch then
-local d = pitch - AR_LastPitch
-if d < -0.00005 or d > math.rad(2.5) then
-AR_DriftFrames = 0
-AR_Anchor = nil
-elseif d > 0.0001 then
-AR_LastDriftAt = now
-AR_DriftFrames = AR_DriftFrames + 1
-if not AR_Anchor then
-AR_Anchor = pitch - d
-end
-if AR_DriftFrames >= 2 then
-FUST_FireUntil = math.max(FUST_FireUntil, now + 0.35)
-end
-else
-if now - AR_LastDriftAt > 0.25 then
-AR_Drif
+journal("АНТ

@@ -1,4 +1,45 @@
-")
+ = false
+RES.Enabled = false
+WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
+WC.SelfEnabled = false -- 0.76: weapon chams self off
+WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+extraConn = nil
+end
+for i = 1, TR_POOL do
+local l = trPool[i]
+if l and l ~= false then
+pcall(function() l:Remove() end)
+end
+trPool[i] = nil
+end
+pcall(resClear)
+pcall(wespClear) -- 0.73: снять все подписи World ESP
+-- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
+pcall(function()
+for _, obj in pairs(seDraw) do
+if type(obj) == "table" then
+-- пул линий скелета
+for _, l in ipairs(obj) do
+pcall(function() l:Remove() end)
+end
+else
+pcall(function() obj:Remove() end)
+end
+end
+end)
+seDraw = {}
+layClear()
+if layGui then
+pcall(function() layGui:Destroy() end)
+layGui = nil
+end
+-- 0.76: чистим Self-Chams Highlight на своём персонаже
+pcall(function()
+local mc = LocalPlayer.Character
+if mc then
+local sc = mc:FindFirstChild("FUST_SelfChams")
 if sc then sc:Destroy() end
 local mt = mc:FindFirstChildOfClass("Tool")
 if mt then
@@ -4062,7 +4103,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.80 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.81 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.
