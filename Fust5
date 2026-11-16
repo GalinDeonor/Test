@@ -1,365 +1,4 @@
-И-ТРЯСКА " .. (state and "ВКЛ" or "ВЫКЛ"))
-print("[FUST] Анти-тряска " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AntiShakeRoll = RecoilSection:Toggle({
-Name = "АТ: крен",
-Flag = "AntiShakeRoll",
-Info = "Гасит наклон камеры вбок (крен) после выстрела.",
-Default = true,
-Callback = function(state)
-AntiShake.Roll = state
-journal("АТ крен " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AntiShakePosition = RecoilSection:Toggle({
-Name = "АТ: дёрганье позиции",
-Flag = "AntiShakePosition",
-Info = "Гасит дёрганье позиции камеры.",
-Default = true,
-Callback = function(state)
-AntiShake.Position = state
-journal("АТ позиция " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AntiShakeOscillation = RecoilSection:Toggle({
-Name = "АТ: дрожь прицела",
-Flag = "AntiShakeOscillation",
-Info = "Гасит дрожь прицела (осцилляцию).",
-Default = true,
-Callback = function(state)
-AntiShake.Oscillation = state
-journal("АТ дрожь " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-function AR_DriftPass()
-if not (AntiRecoil.Enabled and AntiRecoil.Drift) then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-if os.clock() < AR_AimBusyUntil then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-if os.clock() >= FUST_FireUntil then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-local camera = Workspace.CurrentCamera
-local myChar = LocalPlayer.Character
-local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
-if not (camera and myTool) then
-AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
-return
-end
-pcall(function()
-local pitch = camera.CFrame.LookVector.Y
-local now = os.clock()
-if AR_LastPitch then
-local d = pitch - AR_LastPitch
-if d < -0.00005 or d > math.rad(2.5) then
-AR_DriftFrames = 0
-AR_Anchor = nil
-elseif d > 0.0001 then
-AR_LastDriftAt = now
-AR_DriftFrames = AR_DriftFrames + 1
-if not AR_Anchor then
-AR_Anchor = pitch - d
-end
-if AR_DriftFrames >= 2 then
-FUST_FireUntil = math.max(FUST_FireUntil, now + 0.35)
-end
-else
-if now - AR_LastDriftAt > 0.25 then
-AR_DriftFrames = 0
-AR_Anchor = nil
-end
-end
-end
-AR_LastPitch = pitch
-if AR_Anchor then
-local err = pitch - AR_Anchor
-if err > 0.0006 then
-local rate = 0.2 + 0.4 * math.clamp(AntiRecoil.DriftStrength, 0, 1)
-local theta = math.asin(math.clamp(err * rate, -1, 1))
-camera.CFrame = camera.CFrame * CFrame.Angles(-theta, 0, 0)
-AR_LastPitch = camera.CFrame.LookVector.Y
-end
-end
-end)
-end
-function FUST_BindFireTool(tool)
-if tool == FUST_FireTool then
-return
-end
-if FUST_FireConns then
-for _, c in ipairs(FUST_FireConns) do
-pcall(function()
-c:Disconnect()
-end)
-end
-end
-FUST_FireConns = nil
-FUST_FireTool = tool
-if not tool then
-FUST_FireUntil = 0
-return
-end
-local conns = {}
-local function markFire()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-for _, c in ipairs(conns) do
-pcall(function()
-c:Disconnect()
-end)
-end
-return
-end
-FUST_FireUntil = os.clock() + 0.6
-end
-local function markStop()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-return
-end
-FUST_FireUntil = math.max(FUST_FireUntil, os.clock() + 0.3)
-end
-table.insert(conns, tool.Activated:Connect(markFire))
-table.insert(conns, tool.Deactivated:Connect(markStop))
-FUST_FireConns = conns
-end
-getgenv().FUST_ASCleanup = function()
-if FUST_FireConns then
-for _, c in ipairs(FUST_FireConns) do
-pcall(function()
-c:Disconnect()
-end)
-end
-end
-FUST_FireConns = nil
-FUST_FireTool = nil
-FUST_FireUntil = 0
-end
-function AS_Pass()
-local camera = Workspace.CurrentCamera
-local myChar = LocalPlayer.Character
-local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
-if FreeCam.Enabled then
-AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
-AS_LastLX, AS_LastLZ = nil, nil
-AS_AnchorLook, AS_SmoothPos = nil, nil
-AS_PitchFlips, AS_YawFlips = 0, 0
-return
-end
-if not (AntiShake.Enabled and camera and myTool) then
-AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
-AS_LastLX, AS_LastLZ = nil, nil
-AS_AnchorLook, AS_SmoothPos = nil, nil
-AS_PitchFlips, AS_YawFlips = 0, 0
-return
-end
-local aimBusy = os.clock() < AR_AimBusyUntil
-pcall(function()
-local cf = camera.CFrame
-local look = cf.LookVector
-local pos = cf.Position
-local now = os.clock()
-local firing = now < FUST_FireUntil
-if AntiShake.Roll and firing and math.abs(look.Y) < 0.999 then
-local roll = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
-if math.abs(roll) > math.rad(0.05) then
-camera.CFrame = CFrame.lookAt(pos, pos + look)
-cf = camera.CFrame
-end
-end
-if AntiShake.Position then
-if firing then
-if AS_SmoothPos and (pos - AS_SmoothPos).Magnitude < 1.5 then
-AS_SmoothPos = AS_SmoothPos:Lerp(pos, 0.35)
-camera.CFrame = CFrame.new(AS_SmoothPos) * (cf - cf.Position)
-cf = camera.CFrame
-else
-AS_SmoothPos = pos
-end
-else
-AS_SmoothPos = pos
-end
-else
-AS_SmoothPos = nil
-end
-if AS_LastRawPitch then
-local lx, lz = look.X, look.Z
-local hh = lx * lx + lz * lz
-local dp = look.Y - AS_LastRawPitch
-local dyaw = 0
-if AS_LastLX and hh > 0.04 and (AS_LastLX * AS_LastLX + AS_LastLZ * AS_LastLZ) > 0.04 then
-local cross = lx * AS_LastLZ - lz * AS_LastLX
-dyaw = math.asin(math.clamp(cross / hh, -1, 1))
-end
-if AntiShake.Oscillation and not aimBusy then
-local bandP = math.abs(dp) > 0.0001 and math.abs(dp) < math.rad(2.5)
-local bandY = math.abs(dyaw) > 0.0001 and math.abs(dyaw) < math.rad(2.5)
-local flipP = bandP and AS_LastDp ~= nil and math.abs(AS_LastDp) < math.rad(2.5) and ((dp > 0) ~= (AS_LastDp > 0))
-local flipY = bandY and AS_LastDy ~= nil and math.abs(AS_LastDy) < math.rad(2.5) and ((dyaw > 0) ~= (AS_LastDy > 0))
-if flipP then
-AS_PitchFlips = AS_PitchFlips + 1
-else
-AS_PitchFlips = 0
-end
-if flipY then
-AS_YawFlips = AS_YawFlips + 1
-else
-AS_YawFlips = 0
-end
-if (flipP or flipY) and firing then
-if not AS_AnchorLook then
-local back = cf
-if bandP then
-back = back * CFrame.Angles(-dp, 0, 0)
-end
-if bandY then
-back = back * CFrame.Angles(0, -dyaw, 0)
-end
-AS_AnchorLook = back.LookVector
-end
-AS_LastShakeAt = now
-FUST_FireUntil = math.max(FUST_FireUntil, now + 0.2)
-elseif not bandP and not bandY then
-if now - AS_LastShakeAt > 0.25 then
-AS_AnchorLook = nil
-end
-end
-if AS_AnchorLook and math.abs(AS_AnchorLook.Y) < 0.999 then
-local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
-if dotAng > math.rad(6) then
-AS_AnchorLook = nil
-elseif dotAng > 0.0006 then
-local target = CFrame.lookAt(cf.Position, cf.Position + AS_AnchorLook)
-camera.CFrame = cf:Lerp(target, 0.55)
-end
-end
-end
-AS_LastDp = dp
-AS_LastDy = dyaw
-end
-local look2 = camera.CFrame.LookVector
-AS_LastRawPitch = look2.Y
-AS_LastLX = look2.X
-AS_LastLZ = look2.Z
-end)
-end
-pcall(function()
-RunService:UnbindFromRenderStep("FUST_AR_Snap")
-RunService:UnbindFromRenderStep("FUST_AR_Restore")
-end)
-RunService:BindToRenderStep("FUST_AR_Snap", Enum.RenderPriority.Camera.Value + 1, function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-RunService:UnbindFromRenderStep("FUST_AR_Snap")
-return
-end
-if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
-return
-end
-local camera = Workspace.CurrentCamera
-if camera then
-AR_SnapCF = camera.CFrame
-end
-end)
-RunService:BindToRenderStep("FUST_AR_Restore", Enum.RenderPriority.Last.Value + 1, function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-RunService:UnbindFromRenderStep("FUST_AR_Restore")
-return
-end
-if AntiRecoil.Enabled or AntiShake.Enabled then
-local myChar = LocalPlayer.Character
-FUST_BindFireTool(myChar and myChar:FindFirstChildOfClass("Tool"))
-else
-FUST_BindFireTool(nil)
-end
-AR_DriftPass()
-AS_Pass()
-if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
-return
-end
-if os.clock() < AR_AimBusyUntil then
-return
-end
-if os.clock() >= FUST_FireUntil + 0.5 then
-return
-end
-local camera = Workspace.CurrentCamera
-if not (camera and AR_SnapCF) then
-return
-end
-pcall(function()
-local cur = camera.CFrame
-local dPos = (cur.Position - AR_SnapCF.Position).Magnitude
-local dUp = cur.LookVector.Y - AR_SnapCF.LookVector.Y
-if dPos < 1 and dUp > math.rad(AntiRecoil.Threshold) then
-camera.CFrame = CFrame.new(cur.Position) * AR_SnapCF.Rotation
-end
-end)
-end)
-AIM_PART_LABELS = {
-["Голова"] = "Head",
-["Тело"] = "Torso",
-["Ноги"] = "Legs",
-["Ближняя"] = "Closest",
-["Рандом"] = "Random",
-["Root (центр)"] = "Root", -- 0.80 ТЗ 3: root как отдельная аим-партия
-}
-AIM_PART_TO_LABEL = {
-Head = "Голова",
-Torso = "Тело",
-Legs = "Ноги",
-Closest = "Ближняя",
-Random = "Рандом",
-Root = "Root (центр)", -- 0.80 ТЗ 3
-}
-UIRegistry.AimPart = TargetSection:Dropdown({
-Name = "Аим парт",
-Items = { "Голова", "Тело", "Ноги", "Ближняя", "Рандом", "Root (центр)" },
-Default = "Голова",
-Flag = "AimPart",
-Info = "Куда целиться: ГОЛОВА, ТЕЛО, НОГИ, БЛИЖНЯЯ (самая близкая к тебе часть тела), РАНДОМ (перемешивает — палевнее меньше) или ROOT (ЦЕНТР — HumanoidRootPart, самая стабильная точка, 0.80).",
-Multi = false,
-Callback = function(label)
-Aim.Part = AIM_PART_LABELS[label] or "Head"
-journal("АИМ ПАРТ " .. tostring(Aim.Part))
-end
-})
-UIRegistry.AimPriority = TargetSection:Dropdown({
-Name = "Приоритет",
-Items = { "Прицел", "Дистанция", "Меньше HP" },
-Default = "Прицел",
-Flag = "AimPriority",
-Info = "Приоритет выбора цели: ближе к прицелу (Прицел), ближе по дистанции (Дистанция) или первым бьёт самого слабого (Меньше HP).",
-Multi = false,
-Callback = function(value)
-Aim.Priority = value
-journal("ПРИОРИТЕТ " .. tostring(value))
-end
-})
--- ===== 0.80 ТЗ 3: ХВОСТЫ АИМБОТА =====
-UIRegistry.AimKeepTarget = TargetSection:Toggle({
-Name = "Удерживать цель вне FOV",
-Flag = "AimKeepTarget",
-Info = "ТЗ: KeepTarget — цель не отпускается, когда выходит за FOV-круг: аим держит её, пока жива, в дистанции и не за стеной (как в VOMAGLA).",
-Default = false,
-Callback = function(state)
-Aim.KeepTarget = state
-if not state then
-AIM_KeepModel = nil
-end
-journal("АИМ: УДЕРЖАНИЕ ЦЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AimSafeZone = TargetSection:Toggle({
-Name = "Не аимить в сейф-зоне",
-Flag = "AimSafeZone",
-Info = "ТЗ: Safe-zone аим фильтр — игроки в сейф-зоне (детектор 0.72: атрибуты + зоны SafeZones/BuildingBlocked) не берутся в цель.",
-Default = false,
-Callback = function(state)
-Aim.SafeZoneFilter = state
+feZoneFilter = state
 journal("АИМ: СЕЙФ-ЗОНА ФИЛЬТР " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
@@ -444,6 +83,174 @@ Aim.MobileButtonSize = v
 pcall(aimMobileSetSize, v)
 end
 })
+-- ===== 0.82: САЙЛЕНТ-АИМ — новая вкладка «Сайлент» на странице Аимбот =====
+-- Выстрелы летят В ЦЕЛЬ без доводки камеры (камера стоит — редиректится сам
+-- луч/ремоут). Движок VOMAGLA: FireServer (патч координат) + Raycast
+-- (редирект луча). Анти-чит-обход — вторая секция (GunOnly/джиттер/
+-- хитчанс/checkcaller/SA_GUARD).
+SilentSection = AimPage:Section({ Name = "Сайлент-аим", Tab = "Сайлент", Side = 1 })
+UIRegistry.SAEnabled = SilentSection:Toggle({
+Name = "Сайлент-аим",
+Flag = "SAEnabled",
+Info = "Выстрелы сами попадают в цель БЕЗ доводки камеры (куда смотришь — туда и «смотрит» сервер). Основа — движок VOMAGLA: перехват FireServer (координаты выстрела меняются на позицию цели) + Raycast (луч летит в цель). Включай с авто-стрельбой — полный автозалёт. На сервер редирект ВИДЕН весь: держи Хитчанс меньше 100 и Джиттер из секции «обход анти-чита», иначе статистическое палево.",
+Default = false,
+Callback = function(state)
+SA.Enabled = state
+journal("САЙЛЕНТ-АИМ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.SAPart = SilentSection:Dropdown({
+Name = "Куда бить",
+Items = { "Голова", "Тело", "Root (центр)" },
+Default = "Голова",
+Flag = "SATargetPart",
+Info = "Часть тела, в которую сайлент «направляет» выстрел. Голова — максимальный урон (если сервер считает хедшот), Root (центр) — стабильнее при быстрой цели.",
+Multi = false,
+Callback = function(label)
+SA.TargetPart = SA_PART_LABELS[label] or "Head"
+journal("САЙЛЕНТ ПАРТ " .. tostring(SA.TargetPart))
+end
+})
+UIRegistry.SAMode = SilentSection:Dropdown({
+Name = "Выбор цели",
+Items = { "Курсор", "Дистанция" },
+Default = "Курсор",
+Flag = "SATargetMode",
+Info = "Курсор — в цель берётся игрок ближе к центру экрана (внутри FOV-круга сайлента). Дистанция — физически ближайший внутри круга.",
+Multi = false,
+Callback = function(value)
+SA.TargetMode = value
+journal("САЙЛЕНТ ВЫБОР ЦЕЛИ " .. tostring(value))
+end
+})
+UIRegistry.SAFOVRadius = SilentSection:Slider({
+Name = "FOV-круг (радиус)",
+Flag = "SAFOVRadius",
+Info = "Радиус круга на экране: в цель берутся игроки внутри круга (по «Курсор» — ближе к центру). Круг показать/скрыть — тумблер ниже.",
+Default = 200,
+Min = 10,
+Max = 500,
+Decimals = 0,
+Suffix = " px",
+Callback = function(v)
+SA.FOVRadius = v
+end
+})
+UIRegistry.SAMaxDistance = SilentSection:Slider({
+Name = "Дистанция цели",
+Flag = "SAMaxDistance",
+Info = "Максимальная дистанция до игрока (стадов) — дальше не берётся в цель.",
+Default = 500,
+Min = 50,
+Max = 3000,
+Decimals = 0,
+Suffix = " м",
+Callback = function(v)
+SA.MaxDistance = v
+end
+})
+UIRegistry.SAHitChance = SilentSection:Slider({
+Name = "Хитчанс (%)",
+Flag = "SAHitChance",
+Info = "Процент выстрелов, которые редиректятся в цель (100 = все). 95-98 выглядят человечнее — оставь легитимные промахи для анти-чита.",
+Default = 100,
+Min = 0,
+Max = 100,
+Decimals = 0,
+Suffix = "%",
+Callback = function(v)
+SA.HitChance = v
+end
+})
+UIRegistry.SAVisibleCheck = SilentSection:Toggle({
+Name = "Проверка видимости (не сквозь стену)",
+Flag = "SAVisibleCheck",
+Info = "В цель берутся только игроки с прямой видимостью (кэш 0.2с — тот же движок, что ESP VisCheck). Стрельба сквозь стену = мгновенный флаг анти-чита. НЕ выключай без причины.",
+Default = true,
+Callback = function(state)
+SA.VisibleCheck = state
+end
+})
+UIRegistry.SAShowFOV = SilentSection:Toggle({
+Name = "Показывать FOV-круг",
+Flag = "SAShowFOV",
+Info = "Круг сайлент-аима: зелёный — цель захвачена, красный — цели нет.",
+Default = true,
+Callback = function(state)
+SA.ShowFOV = state
+end
+})
+UIRegistry.SATargetLine = SilentSection:Toggle({
+Name = "Линия к цели",
+Flag = "SATargetLine",
+Info = "Линия от центра экрана к текущей цели сайлент-аима.",
+Default = false,
+Callback = function(state)
+SA.TargetLine = state
+end
+})
+UIRegistry.SAManipulation = SilentSection:Toggle({
+Name = "Манипуляция (включи если не регает)",
+Flag = "SAManipulation",
+Info = "Начало перенаправленного луча ставится в КАМЕРУ (как SA_Manip в VOMAGLA). Помогает, если сервер проверяет, что выстрел начинается от глаз игрока, и против «выстрелов из-за спины».",
+Default = false,
+Callback = function(state)
+SA.Manipulation = state
+journal("САЙЛЕНТ: МАНИПУЛЯЦИЯ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+SilentAdvSection = AimPage:Section({ Name = "Сайлент: обход анти-чита", Tab = "Сайлент", Side = 2 })
+SilentAdvSection:Label("ПАЛЕВО-МЕТР: идеально-центровые попадания 100% выстрелов подряд = статистический флаг для хорошего анти-чита. Ниже — то, что делает редирект «человечным».")
+UIRegistry.SAJitter = SilentAdvSection:Slider({
+Name = "Дрожание точки (стадов)",
+Flag = "SAJitter",
+Info = "Точка попадания каждый кадр СЛУЧАЙНО смещается на этот радиус вокруг цели (0 = всегда мёртвый центр). 0.1-0.3 — попадания выглядят человеческими. Джиттер один на кадр: Raycast-редирект и FireServer-патч бьют в ОДНУ точку — сервер видит согласованный выстрел.",
+Default = 0.15,
+Min = 0,
+Max = 1,
+Decimals = 0.01,
+Suffix = " ст",
+Callback = function(v)
+SA.Jitter = v
+end
+})
+UIRegistry.SAGunOnly = SilentAdvSection:Toggle({
+Name = "Только оружейные ремоуты",
+Flag = "SAGunOnly",
+Info = "FireServer патчится ТОЛЬКО у ремоутов с Gun/Fire/Shoot/Hit в имени (наш апгрейд над VOMAGLA — тот патчил ВСЕ ремоуты). Движение/интеракции/крафт не искажаются — меньше подозрительных пакетов серверу.",
+Default = true,
+Callback = function(state)
+SA.GunOnly = state
+end
+})
+UIRegistry.SATeamCheck = SilentAdvSection:Toggle({
+Name = "Тим-чек",
+Flag = "SATeamCheck",
+Info = "Своих не сайлентить (как тим-чек аимбота).",
+Default = true,
+Callback = function(state)
+SA.TeamCheck = state
+end
+})
+UIRegistry.SASafeZone = SilentAdvSection:Toggle({
+Name = "Не сайлентить в сейф-зоне",
+Flag = "SASafeZone",
+Info = "Игроки в сейф-зоне (детектор 0.72) не берутся в цель: урон в сейве блокируется игрой, а сами попытки = флаг.",
+Default = true,
+Callback = function(state)
+SA.SafeZoneFilter = state
+end
+})
+UIRegistry.SAIgnoreDowned = SilentAdvSection:Toggle({
+Name = "Игнорировать downed",
+Flag = "SAIgnoreDowned",
+Info = "Упавших (Downed/Knocked) не сайлентить: добивание трупов подозрительно, патроны в никуда.",
+Default = true,
+Callback = function(state)
+SA.IgnoreDowned = state
+end
+})
+SilentAdvSection:Label("Наши собственные лучи (wallcheck аимбота, ESP-визчек, превью пуль) НЕ редиректятся (SA_GUARD + checkcaller): анти-чит не увидит петли, наши проверки не врут. Хук один на весь чит (пули с 0.53 + сайлент с 0.82) — не дублируется.")
 UIRegistry.AimTargets = TargetSection:Dropdown({
 Name = "Кого аимить",
 Items = { "Игроки", "Боты и НПС", "Животные", "Слиперы", "Коптеры" },
@@ -815,7 +622,12 @@ table.insert(filter, LocalPlayer.Character)
 end
 table.insert(filter, targetChar)
 aimRayParams.FilterDescendantsInstances = filter
-return Workspace:Raycast(fromPos, targetPos - fromPos, aimRayParams) ~= nil
+-- 0.82: SA_GUARD — наш луч (wallcheck аимбота): сайлент-редирект его
+-- не трогает, иначе проверка стены врала бы «стена есть» на любой цели
+SA_GUARD = true
+local saHit = Workspace:Raycast(fromPos, targetPos - fromPos, aimRayParams)
+SA_GUARD = false
+return saHit ~= nil
 end
 evilVisCache = {}
 evilVisCacheCount = 0
@@ -2826,6 +2638,144 @@ end)
 end
 aimBtnGui, aimBtn, aimBtnStroke = nil, nil, nil
 end
+-- ===== 0.82: САЙЛЕНТ-АИМ — ДВИЖОК (цель + FOV-круг + линия) =====
+-- Цель ищется каждый кадр из аим-лупа (ДО раннего выхода «аим выкл» —
+-- сайлент независим от аимбота, как в VOMAGLA). Видимость — кэш 0.2с
+-- (espVisState — тот же движок, что ESP VisCheck). Джиттер пересчитывается
+-- РАЗ В КАДР: Raycast-редирект и FireServer-патч в хуке бьют в ОДНУ
+-- точку — сервер видит согласованный выстрел (анти-чит не ловит
+-- рассинхрон «направление ≠ хит»).
+SA_GUARD = false -- true = этот Raycast НАШ (wallcheck/ESP-виз/превью): сайлент НЕ редиректит
+saTargetPart = nil
+saTargetPos = nil
+saFovCircle = nil
+saLine = nil
+local function saEnsureDraw()
+if not saFovCircle then
+local c = SafeDrawing("Circle")
+if c then
+c.NumSides = 64
+c.Filled = false
+c.Thickness = 1
+c.Color = Color3.fromRGB(255, 60, 60)
+c.Visible = false
+saFovCircle = c
+end
+end
+if not saLine then
+local l = SafeDrawing("Line")
+if l then
+l.Thickness = 1.5
+l.Transparency = 0.25
+l.Color = Color3.fromRGB(255, 200, 60)
+l.Visible = false
+saLine = l
+end
+end
+end
+local function saJitterPos(base)
+local j = SA.Jitter or 0
+if j <= 0 then
+return base
+end
+return base + Vector3.new(
+(math.random() - 0.5) * 2,
+(math.random() - 0.5) * 2,
+(math.random() - 0.5) * 2
+) * j
+end
+local function saGetTarget(camera, center, now)
+if not SA.Enabled or (FreeCam and FreeCam.Enabled) then
+saTargetPart = nil
+saTargetPos = nil
+return
+end
+local camPos = camera.CFrame.Position
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local myPos = myRoot and myRoot.Position or camPos
+local bestPart, bestPos, bestScore = nil, nil, math.huge
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= LocalPlayer
+and Whitelist[plr.Name] == nil
+and not (SA.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team) then
+local model = plr.Character
+local hum = model and model:FindFirstChildOfClass("Humanoid")
+local root = model and model:FindFirstChild("HumanoidRootPart")
+if model and hum and root and hum.Health > 0 then
+if SA.IgnoreDowned and type(fustIsDowned) == "function" and fustIsDowned(model, hum) then
+continue
+end
+if SA.SafeZoneFilter and type(fustPlayerInSafeZone) == "function" and fustPlayerInSafeZone(plr, model, root) then
+continue
+end
+local part = resolveAimPart(model, SA.TargetPart, camPos)
+if part then
+local worldDist = (part.Position - myPos).Magnitude
+if worldDist <= SA.MaxDistance then
+local targetPos = part.Position
+if SA.VisibleCheck then
+local vis = "vis"
+if type(espVisState) == "function" then
+vis = espVisState(model, root, camPos, now)
+end
+if vis == "wall" then
+continue
+end
+end
+local okV, sp = pcall(function()
+return camera:WorldToViewportPoint(targetPos)
+end)
+if okV and sp and sp.Z > 0 then
+local screenDist = (center - Vector2.new(sp.X, sp.Y)).Magnitude
+if screenDist <= SA.FOVRadius then
+local score = (SA.TargetMode == "Дистанция") and worldDist or screenDist
+if score < bestScore then
+bestScore = score
+bestPart = part
+bestPos = targetPos
+end
+end
+end
+end
+end
+end
+end
+end
+saTargetPart = bestPart
+saTargetPos = bestPos and saJitterPos(bestPos) or nil
+end
+local function saPass(camera, center)
+saEnsureDraw()
+saGetTarget(camera, center, os.clock())
+local hasTarget = (saTargetPart ~= nil and saTargetPos ~= nil)
+if saFovCircle then
+if SA.ShowFOV and SA.Enabled then
+saFovCircle.Position = center
+saFovCircle.Radius = SA.FOVRadius
+saFovCircle.Color = hasTarget and Color3.fromRGB(60, 255, 100) or Color3.fromRGB(255, 60, 60)
+saFovCircle.Visible = true
+else
+saFovCircle.Visible = false
+end
+end
+if saLine then
+if SA.TargetLine and SA.Enabled and hasTarget then
+local okV, sp = pcall(function()
+return camera:WorldToViewportPoint(saTargetPos)
+end)
+if okV and sp and sp.Z > 0 then
+saLine.From = center
+saLine.To = Vector2.new(sp.X, sp.Y)
+saLine.Visible = true
+else
+saLine.Visible = false
+end
+else
+saLine.Visible = false
+end
+end
+end
 aimConnection = nil
 aimConnection = RunService.RenderStepped:Connect(function(dt)
 if getgenv().FUST_SESSION ~= FUST_SESSION then
@@ -2838,6 +2788,9 @@ return
 end
 local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
 updateCrosshairV(dt, center)
+-- 0.82: сайлент-аим — цель+FOV+линия каждый кадр (ДО раннего выхода
+-- «аим выключен»: сайлент независим от аимбота, как в VOMAGLA)
+saPass(camera, center)
 -- 0.56: аим выключен ИЛИ фрикам — сброс цели, FOV-круг прячем
 -- 0.67: режим аима — «Тумблер-клавиша»/«Пока зажата клавиша» требуют
 -- активность клавиши (нет хоткея — работает как «Всегда вкл»)
@@ -3013,6 +2966,19 @@ aimLine:Remove()
 aimLine = nil
 end
 end)
+-- 0.82: Drawing сайлент-аима (FOV-круг + линия) — чистится вместе с аимом
+pcall(function()
+if saFovCircle then
+saFovCircle:Remove()
+saFovCircle = nil
+end
+end)
+pcall(function()
+if saLine then
+saLine:Remove()
+saLine = nil
+end
+end)
 for i = 1, 4 do
 pcall(function()
 if chLines[i] then
@@ -3045,6 +3011,17 @@ ColorNPC = Color3.fromRGB(120, 200, 120),
 ColorLoot = Color3.fromRGB(95, 190, 255),
 ColorBg = Color3.fromRGB(10, 10, 14),
 ColorBorder = Color3.fromRGB(255, 170, 40),
+-- 0.84 РАДАР: цвета по командам (заказ: «я на радаре зеленый, тимейты
+-- темно зеленые но по умолчанию не показываються, враги красные»):
+-- ColorSelf — стрелка в центре (это Я); ColorTeam — тимейты (тёмно-
+-- зелёные, скрыты по умолчанию); ColorEnemy — враги (красные).
+-- ShowTeammates=false: тимейтов НЕ рисуем; TeamCheck=true: определяем
+-- тиммейтов по plr.Team == LocalPlayer.Team.
+ColorSelf = Color3.fromRGB(80, 220, 80),
+ColorTeam = Color3.fromRGB(40, 130, 70),
+ColorEnemy = Color3.fromRGB(255, 60, 60),
+ShowTeammates = false,
+TeamCheck = true,
 -- 0.80 ТЗ 8: ресурсы на радаре + цвета маркеров по категориям
 Res = false, -- узлы/деревья из Resource ESP на радаре (скан работает и без ESP)
 ColorRes = Color3.fromRGB(170, 170, 170), -- прочие ресурсы (если категория без своего цвета)
@@ -3066,6 +3043,7 @@ end
 radarGui, radarFrame, radarClip = nil, nil, nil
 radarStroke = nil
 radarOwnArrow = nil
+radarOwnTip = nil -- 0.84: точка «Я» в центре
 radarMarkers = {}
 RADAR_POOL = 48
 radarScanList = {}
@@ -3099,6 +3077,12 @@ radarStroke.Color = RD.ColorBorder
 end
 if radarOwnArrow then
 radarOwnArrow.Visible = RD.OwnArrow and true or false
+-- 0.84: стрелка «Я» в центре — зелёная (RD.ColorSelf)
+radarOwnArrow.BackgroundColor3 = RD.ColorSelf or Color3.fromRGB(80, 220, 80)
+end
+-- 0.84: точка «Я» в центре (ownTip) — тоже зелёная
+if radarOwnTip then
+radarOwnTip.BackgroundColor3 = RD.ColorSelf or Color3.fromRGB(80, 220, 80)
 end
 end)
 end
@@ -3130,15 +3114,24 @@ local model = plr.Character
 local root = model and model:FindFirstChild("HumanoidRootPart")
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 if root and hum and hum.Health > 0 then
+-- 0.84: тим-чек — тимейтов (plr.Team == LocalPlayer.Team) пропускаем
+-- если ShowTeammates=false. Иначе помечаем ent.team = "team"/"enemy"
+-- для цвета маркера (ColorTeam/ColorEnemy вместо общего ColorPl).
+local isTeammate = RD.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team
+if isTeammate and not RD.ShowTeammates then
+-- пропуск — тимейта не рисуем (по умолчанию скрыты)
+else
 local d = (root.Position - myPos).Magnitude
 if d <= RD.Range then
 table.insert(list, {
 kind = "player",
+team = isTeammate and "team" or "enemy",
 model = model,
 pos = root.Position,
 yaw = root.CFrame.LookVector,
 dist = d,
 })
+end
 end
 end
 end
@@ -3311,6 +3304,7 @@ end
 radarGui, radarFrame, radarClip = nil, nil, nil
 radarStroke = nil
 radarOwnArrow = nil
+radarOwnTip = nil -- 0.84: точка «Я» в центре
 radarMarkers = {}
 radarScanList = {}
 for i = 1, OSA_POOL do
@@ -3445,6 +3439,7 @@ radarFrame = fr
 radarClip = clip
 radarStroke = st
 radarOwnArrow = own
+radarOwnTip = ownTip -- 0.84: глобал — для radarApplyStyle (цвет «Я»)
 -- позиция из файла (fractions от вьюпорта, восстановление клэмпится)
 pcall(function()
 if type(isfile) == "function" and isfile(RADAR_POS_FILE) and type(readfile) == "function" then
@@ -3586,10 +3581,19 @@ mk.X = mk.X + (wantX - mk.X) * a
 mk.Y = mk.Y + (wantY - mk.Y) * a
 end
 mk.Fr.Position = UDim2.fromOffset(mk.X, mk.Y)
-local col = (ent.kind == "player" and RD.ColorPl)
-or (ent.kind == "npc" and RD.ColorNPC)
-or (ent.kind == "res" and (RD["Color" .. tostring(ent.cat)] or RD.ColorRes)) -- 0.80 ТЗ 8
-or RD.ColorLoot
+-- 0.84: цвет игрока по ent.team (ColorTeam/ColorEnemy); ColorPl больше
+-- не используется для маркеров (оставлен в таблице только для старых
+-- конфигов — не ломаем совместимость).
+local col
+if ent.kind == "player" then
+col = (ent.team == "team") and RD.ColorTeam or RD.ColorEnemy
+elseif ent.kind == "npc" then
+col = RD.ColorNPC
+elseif ent.kind == "res" then
+col = RD["Color" .. tostring(ent.cat)] or RD.ColorRes -- 0.80 ТЗ 8
+else
+col = RD.ColorLoot
+end
 mk.Fr.BackgroundColor3 = col
 mk.Dir.BackgroundColor3 = col
 if RD.Facing and ent.yaw and ent.kind ~= "loot" then
@@ -4934,4 +4938,31 @@ end)
 getgenv().FUST_ExtraCleanup = function()
 TR.Enabled = false
 LAY.Enabled = false
-SE.Enabled
+SE.Enabled = false
+RES.Enabled = false
+WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
+WC.SelfEnabled = false -- 0.76: weapon chams self off
+WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+extraConn = nil
+end
+for i = 1, TR_POOL do
+local l = trPool[i]
+if l and l ~= false then
+pcall(function() l:Remove() end)
+end
+trPool[i] = nil
+end
+pcall(resClear)
+pcall(wespClear) -- 0.73: снять все подписи World ESP
+-- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
+pcall(function()
+for _, obj in pairs(seDraw) do
+if type(obj) == "table" then
+-- пул линий скелета
+for _, l in ipairs(obj) do
+pcall(function() l:Remove() end)
+end
+else
+pcall(function() obj:R

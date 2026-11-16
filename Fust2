@@ -1,4 +1,106 @@
-ut.UserInputState == Enum.UserInputState.End then
+en
+return
+end
+self.Tween:Play()
+end
+Tween.Clean = function(self)
+if not self.Tween then
+return
+end
+Tween:Pause()
+self = nil
+end
+end
+local Instances = { } do
+Instances.__index = Instances
+Instances.Create = function(self, Class, Properties)
+local NewItem = {
+Instance = InstanceNew(Class),
+Properties = Properties,
+Class = Class
+}
+setmetatable(NewItem, Instances)
+for Property, Value in NewItem.Properties do
+NewItem.Instance[Property] = Value
+end
+return NewItem
+end
+Instances.AddToTheme = function(self, Properties)
+if not self.Instance then
+return
+end
+Library:AddToTheme(self, Properties)
+return self
+end
+Instances.ChangeItemTheme = function(self, Properties)
+if not self.Instance then
+return
+end
+Library:ChangeItemTheme(self, Properties)
+end
+Instances.Connect = function(self, Event, Callback, Name)
+if not self.Instance then
+return
+end
+if not self.Instance[Event] then
+return
+end
+return Library:Connect(self.Instance[Event], Callback, Name)
+end
+Instances.Tween = function(self, Info, Goal)
+if not self.Instance then
+return
+end
+return Tween:Create(self, Info, Goal)
+end
+Instances.Disconnect = function(self, Name)
+if not self.Instance then
+return
+end
+return Library:Disconnect(Name)
+end
+Instances.Clean = function(self)
+if not self.Instance then
+return
+end
+self.Instance:Destroy()
+self = nil
+end
+Instances.MakeDraggable = function(self)
+if not self.Instance then
+return
+end
+local Gui = self.Instance
+local Dragging = false
+local DragStart
+local StartPosition
+local Set = function(Input)
+local DragDelta = Input.Position - DragStart
+local NewX = StartPosition.X.Offset + DragDelta.X
+local NewY = StartPosition.Y.Offset + DragDelta.Y
+local ScreenSize = Gui.Parent.AbsoluteSize
+local GuiSize = Gui.AbsoluteSize
+local MaxX = ScreenSize.X - GuiSize.X
+local MaxY = ScreenSize.Y - GuiSize.Y
+if MaxX >= 0 then
+NewX = MathClamp(NewX, 0, MaxX)
+end
+if MaxY >= 0 then
+NewY = MathClamp(NewY, 0, MaxY)
+end
+self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(0, NewX, 0, NewY)})
+end
+local InputChanged
+self:Connect("InputBegan", function(Input)
+if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+Dragging = true
+DragStart = Input.Position
+StartPosition = Gui.Position
+if InputChanged then
+return
+end
+InputChanged = Input.Changed:Connect(function()
+if Input.UserInputState == Enum.UserInputState.End then
 Dragging = false
 InputChanged:Disconnect()
 InputChanged = nil
@@ -4652,4 +4754,104 @@ speedPlus.TextSize = 16
 speedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
 speedPlus.AutoButtonColor = false
 speedPlus.Parent = speedBar
-applyLiquidGlass(speedPlus, 0.22, Color3.fromRGB(50, 18,
+applyLiquidGlass(speedPlus, 0.22, Color3.fromRGB(50, 18, 18))
+bindButtonBounce(speedPlus)
+local function bindHoldStep(button, delta)
+local isHolding = false
+local function applyStep()
+flySpeed = math.clamp(flySpeed + delta, minSpeed, maxSpeed)
+FreeCam.Speed = flySpeed
+speedLabel.Text = "SPD: " .. tostring(flySpeed)
+end
+button.MouseButton1Down:Connect(function()
+isHolding = true
+applyStep()
+task.delay(0.3, function()
+while isHolding do
+applyStep()
+task.wait(0.06)
+end
+end)
+end)
+local function release()
+isHolding = false
+end
+button.MouseButton1Up:Connect(release)
+button.MouseLeave:Connect(release)
+end
+bindHoldStep(speedMinus, -speedStep)
+bindHoldStep(speedPlus, speedStep)
+-- 0.55: ПАНЕЛЬ CAM = МЕНЮ ФРИКАМА. Состав (по приказу):
+--   крестик «X» в ПРАВОМ ВЕРХНЕМ углу — скрыть меню;
+--   FLY — вкл/выкл полёта (полёт больше НЕ на тапе по кнопке CAM!);
+--   скорость −/+ (как была); SAVE POS — сохранить позицию;
+--   TP CAM TO POS — телепорт КАМЕРЫ в сохранённую точку.
+-- Кнопку «TELEPORT TO CAM» (телепорт ПЕРСОНАЖА к камере) УДАЛИЛИ.
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Name = "Title"
+titleLbl.Size = UDim2.new(1, -70, 0, 22)
+titleLbl.Position = UDim2.new(0, 8, 0, 4)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Font = Enum.Font.GothamBold
+titleLbl.TextSize = 13
+titleLbl.TextColor3 = Color3.fromRGB(255, 120, 120)
+titleLbl.Text = "ФРИКАМ"
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.Parent = hudInner
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseBtn"
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -30, 0, 4)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = hudInner
+applyLiquidGlass(closeBtn, 0.20, Color3.fromRGB(45, 12, 12), FC_RED)
+bindButtonBounce(closeBtn)
+local flyBtn = Instance.new("TextButton")
+flyBtn.Name = "FlyBtn"
+flyBtn.Size = UDim2.new(0.9, 0, 0, 28)
+flyBtn.Position = UDim2.new(0.05, 0, 0, 32)
+flyBtn.Text = "FLY: OFF"
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.TextSize = 13
+flyBtn.TextColor3 = Color3.fromRGB(245, 235, 235)
+flyBtn.AutoButtonColor = false
+flyBtn.Parent = hudInner
+applyLiquidGlass(flyBtn, 0.22, Color3.fromRGB(38, 14, 14))
+bindButtonBounce(flyBtn)
+-- 0.59: МУЛЬТИ-ТОЧКИ — строка листания сохранённых точек: < имя (2/5) >
+local slotBar = Instance.new("Frame")
+slotBar.Name = "SlotBar"
+slotBar.Size = UDim2.new(0.9, 0, 0, 28)
+slotBar.Position = UDim2.new(0.05, 0, 0, 104)
+slotBar.BackgroundTransparency = 1
+slotBar.Parent = hudInner
+local slotPrevBtn = Instance.new("TextButton")
+slotPrevBtn.Name = "SlotPrev"
+slotPrevBtn.Size = UDim2.new(0, 30, 0, 28)
+slotPrevBtn.Position = UDim2.new(0, 0, 0, 0)
+slotPrevBtn.Text = "<"
+slotPrevBtn.Font = Enum.Font.GothamBold
+slotPrevBtn.TextSize = 15
+slotPrevBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+slotPrevBtn.AutoButtonColor = false
+slotPrevBtn.Parent = slotBar
+applyLiquidGlass(slotPrevBtn, 0.22, Color3.fromRGB(50, 18, 18))
+bindButtonBounce(slotPrevBtn)
+local slotLbl = Instance.new("TextLabel")
+slotLbl.Name = "SlotLabel"
+slotLbl.Size = UDim2.new(1, -64, 1, 0)
+slotLbl.Position = UDim2.new(0, 34, 0, 0)
+slotLbl.BackgroundTransparency = 1
+slotLbl.Text = "ТОЧЕК: 0"
+slotLbl.Font = Enum.Font.GothamBold
+slotLbl.TextSize = 11
+slotLbl.TextColor3 = Color3.fromRGB(255, 235, 235)
+slotLbl.TextTruncate = Enum.TextTruncate.AtEnd
+slotLbl.Parent = slotBar
+local slotNextBtn = Instance.new("TextButton")
+slotNextBtn.Name = "SlotNext"
+slotNextBtn.Size = UDim2.ne

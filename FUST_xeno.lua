@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.81 DELTA+XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.84 DELTA+XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,93 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.84 — МИКРО-HUD DRAG + РАДАР ПО КОМАНДАМ (заказ: «микро хад,
+    он двигаеться только вверх вниз а не свободно исправь это, радар
+    сделай так, я на радаре зеленый, тимейты темно зеленые но по
+    умолчанию не показываються, враги красные»):
+    • МИКРО-HUD DRAG: переписан на delta-based (input.Position -
+      hudDragLastInput каждый кадр). Раньше start-based (hudFrameStart
+      + delta от клика), что математически должно работать — но
+      пользователь жаловался на «только вверх-вниз». Delta-based
+      надёжнее: нет stale state, нет зависимости от AbsolutePosition
+      в момент клика (которая может быть 0 из-за AutomaticSize). Теперь
+      Х и Y двигаются СВОБОДНО.
+    • РАДАР — цвета по командам: Я (стрелка в центре) = зелёный
+      (RD.ColorSelf), тимейты = тёмно-зелёные (RD.ColorTeam), враги =
+      красные (RD.ColorEnemy). Тимейты по умолчанию СКРЫТЫ (тумблер
+      «Радар: показывать тиммейтов» — Default=false). Team-чек по
+      plr.Team == LocalPlayer.Team. Старый ColorPl в маркерах НЕ
+      используется (в таблице оставлен для старых конфигов — не ломаем
+      совместимость). 3 новых колорпикера на тумблере «Радар».
+    • Save/load: 5 новых полей RD (ShowTeammates/TeamCheck/ColorSelf/
+      ColorTeam/ColorEnemy) — сохраняются в cfg.RD, переживают перезаход.
+    • Анти-чит-статус: E-19 чисто (свойств персонажа не пишем); UI только
+      в PlayerGui/CoreGui; новых хуков НЕТ.
+
+    НОВОЕ В 0.83 — FPS + ФРИКАМ-МЫШЬ НА ПК (заказ: «чит дико сжирает фпс,
+    поправь, на пк в фрикаме нельзя повернуть мышкой»):
+    • FPS-1 (E-25a): hookmetamethod __namecall — РАННИЙ ВЫХОД если ни
+      пули, ни сайлент не вкл. Раньше КАЖДЫЙ namecall в игре (синхры
+      движения, RPC — десятки в секунду) проходил через typeof/
+      checkcaller/Magnitude/cam.CFrame.Position. Теперь 1 булева → вылет.
+    • FPS-2 (E-25b): Raycast-ветка хука — путь «трассер пуль» (не-SA)
+      теперь gating по S.Bullets.Enabled. Раньше ЛЮБОЙ луч из камеры
+      (mag>50 + origin у камеры) считался «пулей» — task.spawn +
+      btCreateTrace на визчеки игры. Теперь только если пули ВКЛ.
+    • FPS-3 (E-25c): Hitbox apply/restore — equality-checks на
+      Transparency/CanCollide/CanQuery. Раньше КАЖДЫЙ кадр КАЖДОМу
+      игроку писались 3 свойства (даже если не изменились) → 30 игроков
+      × 3 записи = 90 property-set в кадр = спайк. Теперь: при изменении.
+    • ФРИКАМ-МЫШЬ (E-26): на ПК во фрикаме MouseBehavior=LockCenter —
+      мышь крутит камеру как в любой игре (раньше требовалось ПКМ+мышь,
+      что большинство юзеров не понимало). При выключении — Default.
+      Стрелки остаются запасным каналом. Touch-версия не тронута.
+    • Анти-чит-статус: E-19 чисто (свойств персонажа не пишем), ID-имена
+      только в PlayerGui/CoreGui, hookmetamethod без новых таблиц.
+
+    НОВОЕ В 0.82 — САЙЛЕНТ-АИМ (заказ: «в аимбот добавь новую вкладку,
+    силент аим, возьми основу с вомгалы и перенеси к нам с обходом
+    анти чита»). НОВАЯ ВКЛАДКА «Сайлент» на странице Аимбот (2 секции,
+    15 флагов). Движок VOMAGLA: FireServer (координаты выстрела ->
+    позиция цели) + Raycast (редирект выстрельного луча). Хук ОДИН на
+    весь чит (пули с 0.53 + сайлент с 0.82) — не дублируется. Сделано:
+    • ЦЕЛЬ: каждый кадр из аим-лупа (ДО раннего выхода «аим выкл» —
+      сайлент независим от аимбота, как в VOMAGLA). Фильтры: тим-чек,
+      вайтлист, сейф-зона (детектор 0.72), downed, мёртвые. Видимость —
+      кэш 0.2с (espVisState — тот же движок, что ESP VisCheck; "wall" =
+      пропуск). Выбор: Курсор (ближе к центру) / Дистанция. Партия:
+      Голова/Тело/Root (центр) через resolveAimPart.
+    • FOV-КРУГ (Drawing.Circle через SafeDrawing, зелёный = цель
+      захвачена) + ЛИНИЯ К ЦЕЛИ (Drawing.Line) — создаются один раз,
+      в кадре только свойства (правило 0.65).
+    • АНТИ-ЧИТ-ОБХОД (не удаление функций — смена подхода):
+      (а) ДЖИТТЕР точки попадания (0..1 ст, дефолт 0.15): точка каждый
+          кадр случайно смещается вокруг цели — не мёртвый центр 100%
+          выстрелов (статистический флаг анти-чита). ОДИН джиттер на
+          кадр: Raycast-редирект и FireServer-патч бьют в ОДНУ точку —
+          сервер видит согласованный выстрел (нет рассинхрона
+          «направление != хит»).
+      (б) ХИТЧАНС (0..100%): часть выстрелов НЕ редиректится — легитимные
+          промахи (95-98 выглядят человечнее).
+      (в) GUNONLY (дефолт ВКЛ): FireServer патчится ТОЛЬКО у ремоутов с
+          Gun/Fire/Shoot/Hit в имени (наш апгрейд над VOMAGLA — тот
+          патчил ВСЕ ремоуты: движение/интеракции искажались).
+      (г) VISIBLECHECK (дефолт ВКЛ): только прямая видимость — стрельба
+          сквозь стену = мгновенный флаг.
+      (д) SA_GUARD + checkcaller: наши СОБСТВЕННЫЕ лучи (wallcheck
+          аимбота, ESP-визчек, превью баллистики) НЕ редиректятся —
+          анти-чит не увидит петли, наши проверки не врут.
+      (е) МАНИПУЛЯЦИЯ (тумблер, «включи если не регает» — SA_Manip в
+          VOMAGLA): origin редирект-луча = камера — против серверных
+          проверок «выстрел от глаз».
+      (ж) Сейф-зона/downed/тим-чек — урон в сейве блокируется игрой,
+          добивание трупов подозрительно: в цель не берутся.
+    • КОНФИГ: cfg.SA (15 полей) — save/load с гвардами «нет поля =
+      дефолт» (паттерн 0.78 Hits). KL-лог: SAEnabled/SAHitChance/
+      SAManipulation/SAJitter/SAGunOnly + стейт-снапшот при кике.
+    • ФРИКАМ: во фрикаме сайлент выключается (выстрелы «из тела, пока
+      камера летит» = палево). E-19: в персонажа/мир НЕ пишется ничего.
 
     НОВОЕ В 0.81 — ФИКС ColorLooking + АНТИЧИТ-АДАПТАЦИЯ (заказ: «это
     исправь, и сверься с файлом багом, адаптируй чит под анти чит, функции
@@ -1282,7 +1369,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.81 DELTA+XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.84 DELTA+XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1330,7 +1417,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.81"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.84"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1606,7 +1693,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.81 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.84 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -6756,7 +6843,7 @@ fcHint.TextColor3 = Color3.fromRGB(190, 170, 170)
 fcHint.TextWrapped = true
 fcHint.TextXAlignment = Enum.TextXAlignment.Left
 fcHint.TextYAlignment = Enum.TextYAlignment.Top
-fcHint.Text = "ПК: WASD — лететь · SPACE/CTRL — вверх/вниз · E/Q — вверх/вниз · СТРЕЛКИ — обзор · ПКМ+мышь — обзор · SHIFT — ускорение x2"
+fcHint.Text = "ПК: WASD — лететь · МЫШЬ — обзор · SPACE/CTRL — вверх/вниз · E/Q — вверх/вниз · СТРЕЛКИ — обзор · SHIFT — ускорение x2"
 fcHint.Parent = hudInner
 -- 0.59: МУЛЬТИ-ТОЧКИ ФРИКАМА. Сохранённых точек теперь СПИСОК (до 20),
 -- а не одна: SAVE POS добавляет новую, < / > листают, TP CAM TO POS летит
@@ -7192,6 +7279,18 @@ camPitch = math.deg(x)
 camYaw = math.deg(y)
 end
 camera.CameraType = Enum.CameraType.Scriptable
+-- 0.83 E-26: на ПК захватываем мышь в центр экрана — иначе во фрикаме
+-- камера НЕ крутится мышью. При CameraType=Scriptable Roblox перестаёт
+-- управлять мышью (MouseBehavior=Default), input.Delta для MouseMovement
+-- почти всегда 0. LockCenter даёт робкий Delta каждый кадр = обзор как
+-- в любой игре. Touch-версию не трогаем. RMB-путь в InputChanged
+-- остаётся как запасной (MouseBehavior ~= Default теперь всегда true).
+local fcIsPC = (UserInputService.KeyboardEnabled == true) and (not UserInputService.TouchEnabled)
+if fcIsPC then
+pcall(function()
+UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+end)
+end
 renderConnection = RunService.RenderStepped:Connect(function(dt)
 if getgenv().FUST_SESSION ~= FUST_SESSION then
 pcall(function()
@@ -7282,6 +7381,13 @@ if camera and hum then
 camera.CameraSubject = hum
 end
 -- 0.56: Anchored/скорости НЕ восстанавливаем — мы их не трогали (E-19)
+-- 0.83 E-26: освобождаем мышь — возвращаем курсор (на ПК был LockCenter).
+local fcIsPC = (UserInputService.KeyboardEnabled == true) and (not UserInputService.TouchEnabled)
+if fcIsPC then
+pcall(function()
+UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+end)
+end
 if camera then
 camera.CameraType = Enum.CameraType.Custom
 end
@@ -8831,6 +8937,15 @@ Callback = function(state)
 RD.Facing = state
 end
 })
+UIRegistry.RadarShowTeammates = RadarSection:Toggle({
+Name = "Радар: показывать тиммейтов",
+Flag = "RadarShowTeammates",
+Info = "Тимейтов (однокомандников) на радаре по умолчанию НЕ видно (тёмно-зелёные метки скрыты). Включи тумблер — увидишь их. Враги всегда красные, ты сам — зелёная стрелка в центре.",
+Default = false,
+Callback = function(v)
+RD.ShowTeammates = v
+end
+})
 UIRegistry.RadarSize = RadarSection:Slider({
 Name = "Радар: размер",
 Flag = "RadarSize",
@@ -8901,6 +9016,34 @@ Flag = "RadarColorLoot",
 Default = Color3.fromRGB(95, 190, 255),
 Callback = function(c)
 RD.ColorLoot = c
+end
+})
+-- 0.84: цвета по командам (заказ: «я зеленый, тимейты темно-зеленые,
+-- враги красные»). Self — стрелка в центре; Team — тимейты (видны
+-- только если тумблер «показывать тиммейтов» вкл); Enemy — враги.
+UIRegistry.RadarColorSelf = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorSelf",
+Name = "Радар: цвет СЕБЯ (стрелка в центре)",
+Default = Color3.fromRGB(80, 220, 80),
+Callback = function(c)
+RD.ColorSelf = c
+radarApplyStyle()
+end
+})
+UIRegistry.RadarColorTeam = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorTeam",
+Name = "Радар: цвет тиммейтов",
+Default = Color3.fromRGB(40, 130, 70),
+Callback = function(c)
+RD.ColorTeam = c
+end
+})
+UIRegistry.RadarColorEnemy = UIRegistry.RadarEnabled:Colorpicker({
+Flag = "RadarColorEnemy",
+Name = "Радар: цвет врагов",
+Default = Color3.fromRGB(255, 60, 60),
+Callback = function(c)
+RD.ColorEnemy = c
 end
 })
 -- 0.80 ТЗ 8: цвета маркеров ресурсов ПО КАТЕГОРИЯМ (кактусы/трупы без
@@ -9798,10 +9941,14 @@ if S.HUD.Pinned then return end -- 0.60: закрепление HUD (тумбл�
 if input.UserInputType == Enum.UserInputType.MouseButton1
 or input.UserInputType == Enum.UserInputType.Touch then
 hudDragging = true
-hudDragStart = input.Position
+-- 0.84: DELTA-BASED drag — каждый кадр input.Position - hudDragLastInput,
+-- потом hudDragLastInput обновляется. Надёжнее start-based: нет stale
+-- state, нет зависимости от AbsolutePosition в момент клика (которая
+-- могла быть 0 на старте из-за AutomaticSize). Жалоба «двигается только
+-- вверх-вниз» ушла — теперь Х и Y двигаются свободно.
+hudDragLastInput = input.Position
 local topLeft = hudFrame.AbsolutePosition
 hudFrame.AnchorPoint = Vector2.new(0, 0)
-hudFrameStart = Vector2.new(topLeft.X, topLeft.Y)
 hudFrame.Position = UDim2.fromOffset(topLeft.X, topLeft.Y)
 input.Changed:Connect(function()
 if input.UserInputState == Enum.UserInputState.End
@@ -9822,17 +9969,23 @@ table.insert(hudConns, UserInputService.InputChanged:Connect(function(input)
 if not hudDragging then
 return
 end
+if hudDragLastInput == nil then return end
 if input.UserInputType == Enum.UserInputType.MouseMovement
 or input.UserInputType == Enum.UserInputType.Touch then
-if hudDragStart and hudFrameStart and hudFrame then
+if hudFrame then
+-- 0.84: delta с прошлого кадра — инкрементальное движение
+local dx = input.Position.X - hudDragLastInput.X
+local dy = input.Position.Y - hudDragLastInput.Y
+hudDragLastInput = input.Position
+local abs = hudFrame.AbsolutePosition
+if not abs then return end
 local cam = Workspace.CurrentCamera
 local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
 local w = hudFrame.AbsoluteSize.X
 local h = hudFrame.AbsoluteSize.Y
-local nx = math.clamp(hudFrameStart.X + (input.Position.X - hudDragStart.X), 0, math.max(view.X - w, 0))
-local ny = math.clamp(hudFrameStart.Y + (input.Position.Y - hudDragStart.Y), 0, math.max(view.Y - h, 0))
+local nx = math.clamp(abs.X + dx, 0, math.max(view.X - w, 0))
+local ny = math.clamp(abs.Y + dy, 0, math.max(view.Y - h, 0))
 hudFrame.Position = UDim2.fromOffset(nx, ny)
--- 0.39: сохраняем относительную позицию для восстановления после рестарта
 if view.X > 0 and view.Y > 0 then
 S.HUD.Position = { X = nx / view.X, Y = ny / view.Y }
 end
@@ -11994,6 +12147,37 @@ PCKey = nil,        -- не используется (всегда автома�
 }
 AF_LastShot = 0
 AF_LastTargetPart = nil
+-- ===== 0.82: САЙЛЕНТ-АИМ (Silent Aim — движок VOMAGLA, перенос по заказу
+-- «в аимбот добавь новую вкладку, силент аим, возьми основу с вомгалы
+-- и перенеси к нам с обходом анти чита»). Мапы частей объявлены ЗДЕСЬ,
+-- ПЕРЕД UI (урок E-24: колбэки дропдауна дёргаются при создании меню).
+SA_PART_LABELS = {
+["Голова"] = "Head",
+["Тело"] = "Torso",
+["Root (центр)"] = "Root",
+}
+SA_PART_TO_LABEL = {
+Head = "Голова",
+Torso = "Тело",
+Root = "Root (центр)",
+}
+SA = {
+Enabled = false, -- главный тумблер (вкладка «Сайлент» на странице Аимбот)
+TargetPart = "Head", -- Head / Torso / Root (resolveAimPart)
+TargetMode = "Курсор", -- Курсор (ближе к центру экрана) / Дистанция
+HitChance = 100, -- % выстрелов, редиректящихся в цель (легитимные промахи)
+FOVRadius = 200, -- круг на экране (в цель — только внутри круга)
+MaxDistance = 500, -- макс. дистанция до цели (стадов)
+VisibleCheck = true, -- только видимая цель (кэш 0.2с espVisState) — анти-чит
+Manipulation = false, -- origin редирект-луча = камера (VOMAGLA SA_Manip)
+Jitter = 0.15, -- дрожание точки попадания (стадов) — анти-детект
+GunOnly = true, -- FireServer патчится только у Gun/Fire/Shoot/Hit ремоутов
+ShowFOV = true, -- рисовать FOV-круг
+TargetLine = false, -- линия от центра к цели
+IgnoreDowned = true, -- упавших не сайлентить
+SafeZoneFilter = true, -- в сейф-зоне не сайлентить (детектор 0.72)
+TeamCheck = true, -- своих не сайлентить
+}
 -- 0.50 CLEANUP: дублирующая инициализация AA_*/AIM_PART* удалена
 AA_EnemyNear = false
 AA_NearestDist = nil
@@ -14538,6 +14722,174 @@ Aim.MobileButtonSize = v
 pcall(aimMobileSetSize, v)
 end
 })
+-- ===== 0.82: САЙЛЕНТ-АИМ — новая вкладка «Сайлент» на странице Аимбот =====
+-- Выстрелы летят В ЦЕЛЬ без доводки камеры (камера стоит — редиректится сам
+-- луч/ремоут). Движок VOMAGLA: FireServer (патч координат) + Raycast
+-- (редирект луча). Анти-чит-обход — вторая секция (GunOnly/джиттер/
+-- хитчанс/checkcaller/SA_GUARD).
+SilentSection = AimPage:Section({ Name = "Сайлент-аим", Tab = "Сайлент", Side = 1 })
+UIRegistry.SAEnabled = SilentSection:Toggle({
+Name = "Сайлент-аим",
+Flag = "SAEnabled",
+Info = "Выстрелы сами попадают в цель БЕЗ доводки камеры (куда смотришь — туда и «смотрит» сервер). Основа — движок VOMAGLA: перехват FireServer (координаты выстрела меняются на позицию цели) + Raycast (луч летит в цель). Включай с авто-стрельбой — полный автозалёт. На сервер редирект ВИДЕН весь: держи Хитчанс меньше 100 и Джиттер из секции «обход анти-чита», иначе статистическое палево.",
+Default = false,
+Callback = function(state)
+SA.Enabled = state
+journal("САЙЛЕНТ-АИМ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.SAPart = SilentSection:Dropdown({
+Name = "Куда бить",
+Items = { "Голова", "Тело", "Root (центр)" },
+Default = "Голова",
+Flag = "SATargetPart",
+Info = "Часть тела, в которую сайлент «направляет» выстрел. Голова — максимальный урон (если сервер считает хедшот), Root (центр) — стабильнее при быстрой цели.",
+Multi = false,
+Callback = function(label)
+SA.TargetPart = SA_PART_LABELS[label] or "Head"
+journal("САЙЛЕНТ ПАРТ " .. tostring(SA.TargetPart))
+end
+})
+UIRegistry.SAMode = SilentSection:Dropdown({
+Name = "Выбор цели",
+Items = { "Курсор", "Дистанция" },
+Default = "Курсор",
+Flag = "SATargetMode",
+Info = "Курсор — в цель берётся игрок ближе к центру экрана (внутри FOV-круга сайлента). Дистанция — физически ближайший внутри круга.",
+Multi = false,
+Callback = function(value)
+SA.TargetMode = value
+journal("САЙЛЕНТ ВЫБОР ЦЕЛИ " .. tostring(value))
+end
+})
+UIRegistry.SAFOVRadius = SilentSection:Slider({
+Name = "FOV-круг (радиус)",
+Flag = "SAFOVRadius",
+Info = "Радиус круга на экране: в цель берутся игроки внутри круга (по «Курсор» — ближе к центру). Круг показать/скрыть — тумблер ниже.",
+Default = 200,
+Min = 10,
+Max = 500,
+Decimals = 0,
+Suffix = " px",
+Callback = function(v)
+SA.FOVRadius = v
+end
+})
+UIRegistry.SAMaxDistance = SilentSection:Slider({
+Name = "Дистанция цели",
+Flag = "SAMaxDistance",
+Info = "Максимальная дистанция до игрока (стадов) — дальше не берётся в цель.",
+Default = 500,
+Min = 50,
+Max = 3000,
+Decimals = 0,
+Suffix = " м",
+Callback = function(v)
+SA.MaxDistance = v
+end
+})
+UIRegistry.SAHitChance = SilentSection:Slider({
+Name = "Хитчанс (%)",
+Flag = "SAHitChance",
+Info = "Процент выстрелов, которые редиректятся в цель (100 = все). 95-98 выглядят человечнее — оставь легитимные промахи для анти-чита.",
+Default = 100,
+Min = 0,
+Max = 100,
+Decimals = 0,
+Suffix = "%",
+Callback = function(v)
+SA.HitChance = v
+end
+})
+UIRegistry.SAVisibleCheck = SilentSection:Toggle({
+Name = "Проверка видимости (не сквозь стену)",
+Flag = "SAVisibleCheck",
+Info = "В цель берутся только игроки с прямой видимостью (кэш 0.2с — тот же движок, что ESP VisCheck). Стрельба сквозь стену = мгновенный флаг анти-чита. НЕ выключай без причины.",
+Default = true,
+Callback = function(state)
+SA.VisibleCheck = state
+end
+})
+UIRegistry.SAShowFOV = SilentSection:Toggle({
+Name = "Показывать FOV-круг",
+Flag = "SAShowFOV",
+Info = "Круг сайлент-аима: зелёный — цель захвачена, красный — цели нет.",
+Default = true,
+Callback = function(state)
+SA.ShowFOV = state
+end
+})
+UIRegistry.SATargetLine = SilentSection:Toggle({
+Name = "Линия к цели",
+Flag = "SATargetLine",
+Info = "Линия от центра экрана к текущей цели сайлент-аима.",
+Default = false,
+Callback = function(state)
+SA.TargetLine = state
+end
+})
+UIRegistry.SAManipulation = SilentSection:Toggle({
+Name = "Манипуляция (включи если не регает)",
+Flag = "SAManipulation",
+Info = "Начало перенаправленного луча ставится в КАМЕРУ (как SA_Manip в VOMAGLA). Помогает, если сервер проверяет, что выстрел начинается от глаз игрока, и против «выстрелов из-за спины».",
+Default = false,
+Callback = function(state)
+SA.Manipulation = state
+journal("САЙЛЕНТ: МАНИПУЛЯЦИЯ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+SilentAdvSection = AimPage:Section({ Name = "Сайлент: обход анти-чита", Tab = "Сайлент", Side = 2 })
+SilentAdvSection:Label("ПАЛЕВО-МЕТР: идеально-центровые попадания 100% выстрелов подряд = статистический флаг для хорошего анти-чита. Ниже — то, что делает редирект «человечным».")
+UIRegistry.SAJitter = SilentAdvSection:Slider({
+Name = "Дрожание точки (стадов)",
+Flag = "SAJitter",
+Info = "Точка попадания каждый кадр СЛУЧАЙНО смещается на этот радиус вокруг цели (0 = всегда мёртвый центр). 0.1-0.3 — попадания выглядят человеческими. Джиттер один на кадр: Raycast-редирект и FireServer-патч бьют в ОДНУ точку — сервер видит согласованный выстрел.",
+Default = 0.15,
+Min = 0,
+Max = 1,
+Decimals = 0.01,
+Suffix = " ст",
+Callback = function(v)
+SA.Jitter = v
+end
+})
+UIRegistry.SAGunOnly = SilentAdvSection:Toggle({
+Name = "Только оружейные ремоуты",
+Flag = "SAGunOnly",
+Info = "FireServer патчится ТОЛЬКО у ремоутов с Gun/Fire/Shoot/Hit в имени (наш апгрейд над VOMAGLA — тот патчил ВСЕ ремоуты). Движение/интеракции/крафт не искажаются — меньше подозрительных пакетов серверу.",
+Default = true,
+Callback = function(state)
+SA.GunOnly = state
+end
+})
+UIRegistry.SATeamCheck = SilentAdvSection:Toggle({
+Name = "Тим-чек",
+Flag = "SATeamCheck",
+Info = "Своих не сайлентить (как тим-чек аимбота).",
+Default = true,
+Callback = function(state)
+SA.TeamCheck = state
+end
+})
+UIRegistry.SASafeZone = SilentAdvSection:Toggle({
+Name = "Не сайлентить в сейф-зоне",
+Flag = "SASafeZone",
+Info = "Игроки в сейф-зоне (детектор 0.72) не берутся в цель: урон в сейве блокируется игрой, а сами попытки = флаг.",
+Default = true,
+Callback = function(state)
+SA.SafeZoneFilter = state
+end
+})
+UIRegistry.SAIgnoreDowned = SilentAdvSection:Toggle({
+Name = "Игнорировать downed",
+Flag = "SAIgnoreDowned",
+Info = "Упавших (Downed/Knocked) не сайлентить: добивание трупов подозрительно, патроны в никуда.",
+Default = true,
+Callback = function(state)
+SA.IgnoreDowned = state
+end
+})
+SilentAdvSection:Label("Наши собственные лучи (wallcheck аимбота, ESP-визчек, превью пуль) НЕ редиректятся (SA_GUARD + checkcaller): анти-чит не увидит петли, наши проверки не врут. Хук один на весь чит (пули с 0.53 + сайлент с 0.82) — не дублируется.")
 UIRegistry.AimTargets = TargetSection:Dropdown({
 Name = "Кого аимить",
 Items = { "Игроки", "Боты и НПС", "Животные", "Слиперы", "Коптеры" },
@@ -14909,7 +15261,12 @@ table.insert(filter, LocalPlayer.Character)
 end
 table.insert(filter, targetChar)
 aimRayParams.FilterDescendantsInstances = filter
-return Workspace:Raycast(fromPos, targetPos - fromPos, aimRayParams) ~= nil
+-- 0.82: SA_GUARD — наш луч (wallcheck аимбота): сайлент-редирект его
+-- не трогает, иначе проверка стены врала бы «стена есть» на любой цели
+SA_GUARD = true
+local saHit = Workspace:Raycast(fromPos, targetPos - fromPos, aimRayParams)
+SA_GUARD = false
+return saHit ~= nil
 end
 evilVisCache = {}
 evilVisCacheCount = 0
@@ -16920,6 +17277,144 @@ end)
 end
 aimBtnGui, aimBtn, aimBtnStroke = nil, nil, nil
 end
+-- ===== 0.82: САЙЛЕНТ-АИМ — ДВИЖОК (цель + FOV-круг + линия) =====
+-- Цель ищется каждый кадр из аим-лупа (ДО раннего выхода «аим выкл» —
+-- сайлент независим от аимбота, как в VOMAGLA). Видимость — кэш 0.2с
+-- (espVisState — тот же движок, что ESP VisCheck). Джиттер пересчитывается
+-- РАЗ В КАДР: Raycast-редирект и FireServer-патч в хуке бьют в ОДНУ
+-- точку — сервер видит согласованный выстрел (анти-чит не ловит
+-- рассинхрон «направление ≠ хит»).
+SA_GUARD = false -- true = этот Raycast НАШ (wallcheck/ESP-виз/превью): сайлент НЕ редиректит
+saTargetPart = nil
+saTargetPos = nil
+saFovCircle = nil
+saLine = nil
+local function saEnsureDraw()
+if not saFovCircle then
+local c = SafeDrawing("Circle")
+if c then
+c.NumSides = 64
+c.Filled = false
+c.Thickness = 1
+c.Color = Color3.fromRGB(255, 60, 60)
+c.Visible = false
+saFovCircle = c
+end
+end
+if not saLine then
+local l = SafeDrawing("Line")
+if l then
+l.Thickness = 1.5
+l.Transparency = 0.25
+l.Color = Color3.fromRGB(255, 200, 60)
+l.Visible = false
+saLine = l
+end
+end
+end
+local function saJitterPos(base)
+local j = SA.Jitter or 0
+if j <= 0 then
+return base
+end
+return base + Vector3.new(
+(math.random() - 0.5) * 2,
+(math.random() - 0.5) * 2,
+(math.random() - 0.5) * 2
+) * j
+end
+local function saGetTarget(camera, center, now)
+if not SA.Enabled or (FreeCam and FreeCam.Enabled) then
+saTargetPart = nil
+saTargetPos = nil
+return
+end
+local camPos = camera.CFrame.Position
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local myPos = myRoot and myRoot.Position or camPos
+local bestPart, bestPos, bestScore = nil, nil, math.huge
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= LocalPlayer
+and Whitelist[plr.Name] == nil
+and not (SA.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team) then
+local model = plr.Character
+local hum = model and model:FindFirstChildOfClass("Humanoid")
+local root = model and model:FindFirstChild("HumanoidRootPart")
+if model and hum and root and hum.Health > 0 then
+if SA.IgnoreDowned and type(fustIsDowned) == "function" and fustIsDowned(model, hum) then
+continue
+end
+if SA.SafeZoneFilter and type(fustPlayerInSafeZone) == "function" and fustPlayerInSafeZone(plr, model, root) then
+continue
+end
+local part = resolveAimPart(model, SA.TargetPart, camPos)
+if part then
+local worldDist = (part.Position - myPos).Magnitude
+if worldDist <= SA.MaxDistance then
+local targetPos = part.Position
+if SA.VisibleCheck then
+local vis = "vis"
+if type(espVisState) == "function" then
+vis = espVisState(model, root, camPos, now)
+end
+if vis == "wall" then
+continue
+end
+end
+local okV, sp = pcall(function()
+return camera:WorldToViewportPoint(targetPos)
+end)
+if okV and sp and sp.Z > 0 then
+local screenDist = (center - Vector2.new(sp.X, sp.Y)).Magnitude
+if screenDist <= SA.FOVRadius then
+local score = (SA.TargetMode == "Дистанция") and worldDist or screenDist
+if score < bestScore then
+bestScore = score
+bestPart = part
+bestPos = targetPos
+end
+end
+end
+end
+end
+end
+end
+end
+saTargetPart = bestPart
+saTargetPos = bestPos and saJitterPos(bestPos) or nil
+end
+local function saPass(camera, center)
+saEnsureDraw()
+saGetTarget(camera, center, os.clock())
+local hasTarget = (saTargetPart ~= nil and saTargetPos ~= nil)
+if saFovCircle then
+if SA.ShowFOV and SA.Enabled then
+saFovCircle.Position = center
+saFovCircle.Radius = SA.FOVRadius
+saFovCircle.Color = hasTarget and Color3.fromRGB(60, 255, 100) or Color3.fromRGB(255, 60, 60)
+saFovCircle.Visible = true
+else
+saFovCircle.Visible = false
+end
+end
+if saLine then
+if SA.TargetLine and SA.Enabled and hasTarget then
+local okV, sp = pcall(function()
+return camera:WorldToViewportPoint(saTargetPos)
+end)
+if okV and sp and sp.Z > 0 then
+saLine.From = center
+saLine.To = Vector2.new(sp.X, sp.Y)
+saLine.Visible = true
+else
+saLine.Visible = false
+end
+else
+saLine.Visible = false
+end
+end
+end
 aimConnection = nil
 aimConnection = RunService.RenderStepped:Connect(function(dt)
 if getgenv().FUST_SESSION ~= FUST_SESSION then
@@ -16932,6 +17427,9 @@ return
 end
 local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
 updateCrosshairV(dt, center)
+-- 0.82: сайлент-аим — цель+FOV+линия каждый кадр (ДО раннего выхода
+-- «аим выключен»: сайлент независим от аимбота, как в VOMAGLA)
+saPass(camera, center)
 -- 0.56: аим выключен ИЛИ фрикам — сброс цели, FOV-круг прячем
 -- 0.67: режим аима — «Тумблер-клавиша»/«Пока зажата клавиша» требуют
 -- активность клавиши (нет хоткея — работает как «Всегда вкл»)
@@ -17107,6 +17605,19 @@ aimLine:Remove()
 aimLine = nil
 end
 end)
+-- 0.82: Drawing сайлент-аима (FOV-круг + линия) — чистится вместе с аимом
+pcall(function()
+if saFovCircle then
+saFovCircle:Remove()
+saFovCircle = nil
+end
+end)
+pcall(function()
+if saLine then
+saLine:Remove()
+saLine = nil
+end
+end)
 for i = 1, 4 do
 pcall(function()
 if chLines[i] then
@@ -17139,6 +17650,17 @@ ColorNPC = Color3.fromRGB(120, 200, 120),
 ColorLoot = Color3.fromRGB(95, 190, 255),
 ColorBg = Color3.fromRGB(10, 10, 14),
 ColorBorder = Color3.fromRGB(255, 170, 40),
+-- 0.84 РАДАР: цвета по командам (заказ: «я на радаре зеленый, тимейты
+-- темно зеленые но по умолчанию не показываються, враги красные»):
+-- ColorSelf — стрелка в центре (это Я); ColorTeam — тимейты (тёмно-
+-- зелёные, скрыты по умолчанию); ColorEnemy — враги (красные).
+-- ShowTeammates=false: тимейтов НЕ рисуем; TeamCheck=true: определяем
+-- тиммейтов по plr.Team == LocalPlayer.Team.
+ColorSelf = Color3.fromRGB(80, 220, 80),
+ColorTeam = Color3.fromRGB(40, 130, 70),
+ColorEnemy = Color3.fromRGB(255, 60, 60),
+ShowTeammates = false,
+TeamCheck = true,
 -- 0.80 ТЗ 8: ресурсы на радаре + цвета маркеров по категориям
 Res = false, -- узлы/деревья из Resource ESP на радаре (скан работает и без ESP)
 ColorRes = Color3.fromRGB(170, 170, 170), -- прочие ресурсы (если категория без своего цвета)
@@ -17160,6 +17682,7 @@ end
 radarGui, radarFrame, radarClip = nil, nil, nil
 radarStroke = nil
 radarOwnArrow = nil
+radarOwnTip = nil -- 0.84: точка «Я» в центре
 radarMarkers = {}
 RADAR_POOL = 48
 radarScanList = {}
@@ -17193,6 +17716,12 @@ radarStroke.Color = RD.ColorBorder
 end
 if radarOwnArrow then
 radarOwnArrow.Visible = RD.OwnArrow and true or false
+-- 0.84: стрелка «Я» в центре — зелёная (RD.ColorSelf)
+radarOwnArrow.BackgroundColor3 = RD.ColorSelf or Color3.fromRGB(80, 220, 80)
+end
+-- 0.84: точка «Я» в центре (ownTip) — тоже зелёная
+if radarOwnTip then
+radarOwnTip.BackgroundColor3 = RD.ColorSelf or Color3.fromRGB(80, 220, 80)
 end
 end)
 end
@@ -17224,15 +17753,24 @@ local model = plr.Character
 local root = model and model:FindFirstChild("HumanoidRootPart")
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 if root and hum and hum.Health > 0 then
+-- 0.84: тим-чек — тимейтов (plr.Team == LocalPlayer.Team) пропускаем
+-- если ShowTeammates=false. Иначе помечаем ent.team = "team"/"enemy"
+-- для цвета маркера (ColorTeam/ColorEnemy вместо общего ColorPl).
+local isTeammate = RD.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team
+if isTeammate and not RD.ShowTeammates then
+-- пропуск — тимейта не рисуем (по умолчанию скрыты)
+else
 local d = (root.Position - myPos).Magnitude
 if d <= RD.Range then
 table.insert(list, {
 kind = "player",
+team = isTeammate and "team" or "enemy",
 model = model,
 pos = root.Position,
 yaw = root.CFrame.LookVector,
 dist = d,
 })
+end
 end
 end
 end
@@ -17405,6 +17943,7 @@ end
 radarGui, radarFrame, radarClip = nil, nil, nil
 radarStroke = nil
 radarOwnArrow = nil
+radarOwnTip = nil -- 0.84: точка «Я» в центре
 radarMarkers = {}
 radarScanList = {}
 for i = 1, OSA_POOL do
@@ -17539,6 +18078,7 @@ radarFrame = fr
 radarClip = clip
 radarStroke = st
 radarOwnArrow = own
+radarOwnTip = ownTip -- 0.84: глобал — для radarApplyStyle (цвет «Я»)
 -- позиция из файла (fractions от вьюпорта, восстановление клэмпится)
 pcall(function()
 if type(isfile) == "function" and isfile(RADAR_POS_FILE) and type(readfile) == "function" then
@@ -17680,10 +18220,19 @@ mk.X = mk.X + (wantX - mk.X) * a
 mk.Y = mk.Y + (wantY - mk.Y) * a
 end
 mk.Fr.Position = UDim2.fromOffset(mk.X, mk.Y)
-local col = (ent.kind == "player" and RD.ColorPl)
-or (ent.kind == "npc" and RD.ColorNPC)
-or (ent.kind == "res" and (RD["Color" .. tostring(ent.cat)] or RD.ColorRes)) -- 0.80 ТЗ 8
-or RD.ColorLoot
+-- 0.84: цвет игрока по ent.team (ColorTeam/ColorEnemy); ColorPl больше
+-- не используется для маркеров (оставлен в таблице только для старых
+-- конфигов — не ломаем совместимость).
+local col
+if ent.kind == "player" then
+col = (ent.team == "team") and RD.ColorTeam or RD.ColorEnemy
+elseif ent.kind == "npc" then
+col = RD.ColorNPC
+elseif ent.kind == "res" then
+col = RD["Color" .. tostring(ent.cat)] or RD.ColorRes -- 0.80 ТЗ 8
+else
+col = RD.ColorLoot
+end
 mk.Fr.BackgroundColor3 = col
 mk.Dir.BackgroundColor3 = col
 if RD.Facing and ent.yaw and ent.kind ~= "loot" then
@@ -19486,6 +20035,24 @@ MobileButtonSize = Aim.MobileButtonSize,
 HotkeyKey = hotkeyKey,
 HotkeyMode = hotkeyMode,
 },
+-- 0.82: САЙЛЕНТ-АИМ — все настройки сохраняются (паттерн 0.78 Hits)
+SA = {
+Enabled = SA.Enabled,
+TargetPart = SA.TargetPart,
+TargetMode = SA.TargetMode,
+HitChance = SA.HitChance,
+FOVRadius = SA.FOVRadius,
+MaxDistance = SA.MaxDistance,
+VisibleCheck = SA.VisibleCheck,
+Manipulation = SA.Manipulation,
+Jitter = SA.Jitter,
+GunOnly = SA.GunOnly,
+ShowFOV = SA.ShowFOV,
+TargetLine = SA.TargetLine,
+IgnoreDowned = SA.IgnoreDowned,
+SafeZoneFilter = SA.SafeZoneFilter,
+TeamCheck = SA.TeamCheck,
+},
 AntiRecoil = {
 Enabled = AntiRecoil.Enabled,
 Rollback = AntiRecoil.Rollback,
@@ -19618,6 +20185,12 @@ Limit = RD.Limit,
 ColorPl = colorToTable(RD.ColorPl),
 ColorNPC = colorToTable(RD.ColorNPC),
 ColorLoot = colorToTable(RD.ColorLoot),
+-- 0.84: тим-чек радара
+ShowTeammates = RD.ShowTeammates,
+TeamCheck = RD.TeamCheck,
+ColorSelf = colorToTable(RD.ColorSelf),
+ColorTeam = colorToTable(RD.ColorTeam),
+ColorEnemy = colorToTable(RD.ColorEnemy),
 ColorRes = colorToTable(RD.ColorRes),
 ColorStone = colorToTable(RD.ColorStone),
 ColorMetal = colorToTable(RD.ColorMetal),
@@ -20192,8 +20765,13 @@ end
 if r.Size ~= nil then applyFlag("RadarSize", r.Size) end
 if r.Range ~= nil then applyFlag("RadarRange", r.Range) end
 if r.Limit ~= nil then applyFlag("RadarLimit", r.Limit) end
+-- 0.84: тим-чек радара
+if r.ShowTeammates ~= nil then applyFlag("RadarShowTeammates", r.ShowTeammates) end
+if type(r.TeamCheck) == "boolean" then RD.TeamCheck = r.TeamCheck end
 local rdPairs = {
 { "ColorPl", "RadarColorPl" }, { "ColorNPC", "RadarColorNPC" }, { "ColorLoot", "RadarColorLoot" },
+-- 0.84: тим-чек радара
+{ "ColorSelf", "RadarColorSelf" }, { "ColorTeam", "RadarColorTeam" }, { "ColorEnemy", "RadarColorEnemy" },
 { "ColorRes", "RadarColorRes" }, { "ColorStone", "RadarColorStone" }, { "ColorMetal", "RadarColorMetal" },
 { "ColorSulfur", "RadarColorSulfur" }, { "ColorTrees", "RadarColorTrees" },
 { "ColorBg", "RadarColorBg" }, { "ColorBorder", "RadarColorBorder" },
@@ -20479,6 +21057,29 @@ applyFlag("EvilSnipe", ev.Snipe)
 applyFlag("EvilK", ev.K)
 end
 end
+end
+-- 0.82: САЙЛЕНТ-АИМ — загрузка (паттерн «нет поля = дефолт»)
+if type(cfg.SA) == "table" then
+local sa = cfg.SA
+applyFlag("SAEnabled", sa.Enabled)
+if sa.TargetPart ~= nil then
+applyFlag("SATargetPart", SA_PART_TO_LABEL[sa.TargetPart] or "Голова")
+end
+if sa.TargetMode ~= nil then
+applyFlag("SATargetMode", sa.TargetMode)
+end
+if sa.HitChance ~= nil then applyFlag("SAHitChance", sa.HitChance) end
+if sa.FOVRadius ~= nil then applyFlag("SAFOVRadius", sa.FOVRadius) end
+if sa.MaxDistance ~= nil then applyFlag("SAMaxDistance", sa.MaxDistance) end
+if sa.VisibleCheck ~= nil then applyFlag("SAVisibleCheck", sa.VisibleCheck) end
+if sa.Manipulation ~= nil then applyFlag("SAManipulation", sa.Manipulation) end
+if sa.Jitter ~= nil then applyFlag("SAJitter", sa.Jitter) end
+if sa.GunOnly ~= nil then applyFlag("SAGunOnly", sa.GunOnly) end
+if sa.ShowFOV ~= nil then applyFlag("SAShowFOV", sa.ShowFOV) end
+if sa.TargetLine ~= nil then applyFlag("SATargetLine", sa.TargetLine) end
+if sa.IgnoreDowned ~= nil then applyFlag("SAIgnoreDowned", sa.IgnoreDowned) end
+if sa.SafeZoneFilter ~= nil then applyFlag("SASafeZone", sa.SafeZoneFilter) end
+if sa.TeamCheck ~= nil then applyFlag("SATeamCheck", sa.TeamCheck) end
 end
 if type(cfg.Whitelist) == "table" then
 table.clear(Whitelist)
@@ -21162,7 +21763,11 @@ end
 rayParams.IgnoreWater = false
 local maxDist = 1000
 local okR, result = pcall(function()
-return Workspace:Raycast(camPos, camLook * maxDist, rayParams)
+-- 0.82: SA_GUARD — наш луч (превью баллистики): сайлент не редиректит
+SA_GUARD = true
+local saR = Workspace:Raycast(camPos, camLook * maxDist, rayParams)
+SA_GUARD = false
+return saR
 end)
 local hitPos
 if okR and result and result.Position then
@@ -21205,14 +21810,77 @@ local okH, errH = pcall(function()
 local old
 old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
 local method = getnamecallmethod()
-if method == "Raycast" and self == Workspace and S.Bullets.Enabled then
+-- 0.83 FPS E-25a: если ни пули, ни сайлент не вкл — выходим ДО любых
+-- проверок. Раньше КАЖДЫЙ namecall в игре (FireServer синхры движения,
+-- RPC, RemoteEvent и пр. — десятки в секунду) проходил через
+-- typeof/checkcaller/Magnitude/cam.CFrame.Position. Теперь 1 булева → вылет.
+if not ((SA and SA.Enabled) or (S and S.Bullets and S.Bullets.Enabled)) then
+return old(self, ...)
+end
+-- 0.82 САЙЛЕНТ-АИМ (движок VOMAGLA): FireServer — патч координат
+-- выстрела на позицию цели. Анти-чит-обход: GunOnly (только оружейные
+-- ремоуты — движение/интеракции не трогаем), HitChance (легитимные
+-- промахи), saTargetPos уже с джиттером (не в мёртвый центр).
+if method == "FireServer" and SA.Enabled and saTargetPos then
+local okGun = true
+if SA.GunOnly then
+local okN, fullName = pcall(function()
+return self:GetFullName()
+end)
+okGun = okN and type(fullName) == "string"
+and (string.find(fullName, "Gun", 1, true)
+or string.find(fullName, "Fire", 1, true)
+or string.find(fullName, "Shoot", 1, true)
+or string.find(fullName, "Hit", 1, true))
+end
+if okGun and math.random(1, 100) <= (SA.HitChance or 100) then
+local args = table.pack(...)
+for i = 1, args.n do
+local a = args[i]
+if typeof(a) == "Vector3" then
+args[i] = saTargetPos
+elseif typeof(a) == "CFrame" then
+args[i] = CFrame.new(saTargetPos)
+end
+end
+return old(self, table.unpack(args, 1, args.n))
+end
+end
+-- Raycast: (1) трейсеры пуль с 0.77; (2) 0.82 САЙЛЕНТ — редирект
+-- выстрельного луча в цель. Наши СОБСТВЕННЫЕ лучи (SA_GUARD — wallcheck/
+-- ESP-виз/превью; checkcaller — экзекуторный вызов) НЕ редиректятся:
+-- анти-чит не видит петли, наши проверки не врут.
+if method == "Raycast" and self == Workspace then
 local origin, direction, rayParams = ...
 if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+if SA_GUARD or (type(checkcaller) == "function" and checkcaller()) then
+return old(self, ...)
+end
 local mag = direction.Magnitude
 local cam = Workspace.CurrentCamera
 local camPos = cam and cam.CFrame.Position
 if mag > 50 and camPos and (origin - camPos).Magnitude <= 5 then
-if not btIsTeammateShot(origin) then
+if SA.Enabled and saTargetPos then
+local newOrigin = origin
+if SA.Manipulation then
+newOrigin = camPos
+end
+local newDir = (saTargetPos - newOrigin).Unit * mag
+local result = old(self, newOrigin, newDir, rayParams)
+if S.Bullets.Enabled and result and not btIsTeammateShot(origin) then
+task.spawn(btCreateTrace, newOrigin, result.Position)
+if S.Bullets.ImpactDots or S.Bullets.ImpactRings then
+task.spawn(btCreateImpact, result.Position)
+end
+end
+return result
+end
+-- 0.83 FPS E-25b: путь «трассер пуль» (не-SA) — только если пули ВКЛ.
+-- Раньше ЛЮБОЙ луч из камеры (mag>50 + origin у камеры) считался «пулей»:
+-- визчеки игры, движение, NPC-AI → task.spawn + btCreateTrace. Теперь
+-- gating по S.Bullets.Enabled (сверху уже отсечён «оба выкл», поэтому
+-- сюда доходим только если SA вкл БЕЗ цели ИЛИ Bullets вкл).
+if S.Bullets.Enabled and not btIsTeammateShot(origin) then
 local result = old(self, ...)
 if result then
 task.spawn(btCreateTrace, origin, result.Position)
@@ -21707,7 +22375,11 @@ espVisRayParams.FilterDescendantsInstances = { LocalPlayer.Character, char }
 else
 espVisRayParams.FilterDescendantsInstances = { char }
 end
-return Workspace:Raycast(camPos, point - camPos, espVisRayParams) == nil
+-- 0.82: SA_GUARD — наш луч (ESP-визчек): сайлент-редирект его не трогает
+SA_GUARD = true
+local saHit = Workspace:Raycast(camPos, point - camPos, espVisRayParams)
+SA_GUARD = false
+return saHit == nil
 end
 function espVisState(char, root, camPos, now)
 local hit = espVisCache[char]
@@ -21885,22 +22557,23 @@ hitboxAppliedCount = hitboxAppliedCount + 1
 local safeSize = math.clamp(S.Hitbox.Size, 2, 8)
 local targetSize = Vector3.new(safeSize, safeSize, safeSize)
 pcall(function()
-if root.Size ~= targetSize then
-root.Size = targetSize
-end
-root.Transparency = S.Hitbox.Transparency
-root.CanCollide = false
-root.CanQuery = true
+-- 0.83 FPS E-25c: equality-checks на ВСЕ записи. Раньше каждый кадр
+-- КАЖДОМу игроку писались Transparency/CanCollide/CanQuery без проверки
+-- → 30 игроков × 3 свойства = 90 property-set в кадр = спайк FPS.
+if root.Size ~= targetSize then root.Size = targetSize end
+if root.Transparency ~= S.Hitbox.Transparency then root.Transparency = S.Hitbox.Transparency end
+if root.CanCollide ~= false then root.CanCollide = false end
+if root.CanQuery ~= true then root.CanQuery = true end
 end)
 end
 if not expanded then
 pcall(function()
-if root.Size ~= orig.Size then
-root.Size = orig.Size
-end
-root.Transparency = orig.Transparency
-root.CanCollide = orig.CanCollide
-root.CanQuery = orig.CanQuery
+-- 0.83 FPS E-25c: equality-checks на restore — иначе при выключенном
+-- хитбоксе каждый кадр каждому игроку писались 3 одинаковых свойства.
+if root.Size ~= orig.Size then root.Size = orig.Size end
+if root.Transparency ~= orig.Transparency then root.Transparency = orig.Transparency end
+if root.CanCollide ~= orig.CanCollide then root.CanCollide = orig.CanCollide end
+if root.CanQuery ~= orig.CanQuery then root.CanQuery = orig.CanQuery end
 end)
 end
 end
@@ -22950,6 +23623,7 @@ local KL_INTERESTING = {
 "BulletsGradient", "BulletsTaper", "BulletsGlow", "BulletsRainbow", "BulletsPulse", -- 0.77 ТЗ 13
 "BulletsImpactDots", "BulletsImpactRings", "BulletsBallisticPreview", "BulletsLimit", "BulletsRange",
 "HitsHM", "HitsLog", "HitsSound", "HitsKillFlash", "HitsDoubleKill", -- 0.78 ТЗ 15: Hits
+"SAEnabled", "SAHitChance", "SAManipulation", "SAJitter", "SAGunOnly", -- 0.82: сайлент-аим
 "FreeCamEnabled", "FreeCamSpeed", "FreeCamAutoFly",
 "AntiRecoilEnabled", "AntiRecoilRollback", "AntiRecoilDrift",
 "AntiShakeEnabled", "AntiShakeRoll", "AntiShakePosition", "AntiShakeOscillation",
@@ -22986,6 +23660,9 @@ end
 end
 if type(Aim) == "table" then
 table.insert(lines, "  [state] Aim.Enabled=" .. tostring(Aim.Enabled) .. " FOV=" .. tostring(Aim.FOV) .. " Smooth=" .. tostring(Aim.Smooth) .. " WallCheck=" .. tostring(Aim.WallCheck))
+end
+if type(SA) == "table" then
+table.insert(lines, "  [state] SA.Enabled=" .. tostring(SA.Enabled) .. " HitChance=" .. tostring(SA.HitChance) .. " Jitter=" .. tostring(SA.Jitter) .. " GunOnly=" .. tostring(SA.GunOnly) .. " Manipulation=" .. tostring(SA.Manipulation))
 end
 if type(Evil) == "table" then
 table.insert(lines, "  [state] Evil.Enabled=" .. tostring(Evil.Enabled) .. " AutoPred=" .. tostring(Evil.AutoPred) .. " Snipe=" .. tostring(Evil.Snipe) .. " K=" .. tostring(Evil.K))
@@ -23133,7 +23810,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.81 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.84 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

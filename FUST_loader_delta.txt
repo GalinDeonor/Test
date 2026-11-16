@@ -1,4 +1,14 @@
--- ЛОАДЕР «Пьяный Петух» 0.81 DELTA — ANDROID
+-- ЛОАДЕР «Пьяный Петух» 0.84 DELTA — ANDROID
+-- 0.84: МИКРО-HUD DRAG (delta-based — Х+Y свободно) + РАДАР ПО КОМАНДАМ
+--       (я зелёный, тимейты тёмно-зелёные скрыты по умолчанию, враги красные).
+-- 0.83: FPS + ФРИКАМ-МЫШЬ НА ПК — три подсечки в горячих путях (E-25):
+--       hookmetamethod __namecall ранний выход если пули+сайлент выкл,
+--       Raycast-ветка gating по S.Bullets.Enabled, hitbox apply/restore
+--       с equality-checks. Фрикам E-26: на ПК MouseBehavior=LockCenter,
+--       мышь крутит камеру без необходимости держать ПКМ. E-19 чисто.
+-- 0.82: САЙЛЕНТ-АИМ — новая вкладка «Сайлент» на странице Аимбот (движок
+--       VOMAGLA: FireServer-патч + Raycast-редирект) + анти-чит-обход:
+--       джиттер точки, хитчанс, GunOnly, SA_GUARD/checkcaller. E-19 чисто.
 -- 0.81: ФИКС ColorLooking (баг E-21) + АНТИЧИТ-АДАПТАЦИЯ (jitter auto-fire).
 --       Forward-declare LAY/SE/WC/TR/RD/OSA/CH перед UI — больше не падает на старте.
 --       Вкладки игрока с NoJumpCooldown в коде НЕТ (вырезана в 0.49, residual проверен).
@@ -117,14 +127,14 @@
 --       клавиши/линия аима, HUD-оружие с патронами, автозагрузка конфига,
 --       прозрачность панелек.
 -- 0.64-0.66: анти-АФК, HUD инвентаря цели, хиты, FOV-ченджер, клэмп кнопок.
-print("[ПП 0.81] Лоадер запущен, качаю 6 частей с GitHub...")
+print("[ПП 0.84] Лоадер запущен, качаю 6 частей с GitHub...")
 local B = "https://raw.githubusercontent.com/GalinDeonor/Test/refs/heads/main/Fust"
-local want = {150207, 150207, 150207, 150207, 150207, 150206}
-local TOTAL = 901241
+local want = {156336, 156336, 156336, 156336, 156336, 156334}
+local TOTAL = 938014
 local src = ""
 for i = 1, 6 do
         local r
-        local u = B .. i .. "?v=81"
+        local u = B .. i .. "?v=84"
         local ok, rr = pcall(game.HttpGet, game, u)
         if not ok or type(rr) ~= "string" or #rr < 1000 then
                 local rf = request or http_request
@@ -135,25 +145,25 @@ for i = 1, 6 do
         end
         if type(rr) == "string" and #rr >= want[i] then
                 r = rr
-                print("[ПП 0.81] Часть " .. i .. ": " .. #rr .. " байт")
+                print("[ПП 0.82] Часть " .. i .. ": " .. #rr .. " байт")
         else
-                warn("[ПП 0.81] Часть " .. i .. " битая или не залита (нужно " .. want[i] .. " байт). Перезалей Fust" .. i .. " на GitHub.")
+                warn("[ПП 0.82] Часть " .. i .. " битая или не залита (нужно " .. want[i] .. " байт). Перезалей Fust" .. i .. " на GitHub.")
                 return
         end
         src = src .. r
 end
-print("[ПП 0.81] Всего: " .. #src .. " байт")
+print("[ПП 0.82] Всего: " .. #src .. " байт")
 if #src < TOTAL then
-        warn("[ПП 0.81] Сумма меньше " .. TOTAL .. " -- какая-то часть битая, скинь скрин консоли.")
+        warn("[ПП 0.82] Сумма меньше " .. TOTAL .. " -- какая-то часть битая, скинь скрин консоли.")
         return
 end
 local fn, err = (loadstring or load)(src, "=Fust")
 if not fn then
-        warn("[ПП 0.81] Компиляция: " .. tostring(err))
+        warn("[ПП 0.82] Компиляция: " .. tostring(err))
         return
 end
 local ok, rerr = pcall(fn)
 if not ok then
-        warn("[ПП 0.81] Выполнение: " .. tostring(rerr))
-        warn("[ПП 0.81] Скинь СКРИН консоли -- там будет строка [FUST] с местом падения.")
+        warn("[ПП 0.82] Выполнение: " .. tostring(rerr))
+        warn("[ПП 0.82] Скинь СКРИН консоли -- там будет строка [FUST] с местом падения.")
 end

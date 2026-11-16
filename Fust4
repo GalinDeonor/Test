@@ -1,232 +1,4 @@
-)
-
--- =============================================================
--- 0.53: ЧАМСЫ МЕБЕЛИ — ВОЗВРАТ из 0.45 (0.39v6, был вырезан в 0.49).
--- Шкафы/ящики/локеры/стеллажи/комоды/кровати/двери. Пул 20 Highlight'ов,
--- подсвечиваются ближайшие. Скан БЕЗ E-15: один раз при включении чанками
--- + новые объекты через DescendantAdded и теги CollectionService.
-uiStep("Чамсы мебели", function()
-FurnitureChams = { Enabled = false, Color = Color3.fromRGB(100, 200, 255), Transparency = 0.4 }
-FURNITURE_PATTERNS = {
-"шкаф", "стеллаж", "ящик", "сундук", "контейнер", "локер", "locker",
-"металлический шкаф", "metal cabinet", "шкаф для базы", "base cabinet",
-"гардероб", "wardrobe", "closet", "полка", "shelf", "комод", "chest",
-"тумба", "стол", "table", "стул", "chair", "кровать", "bed", "диван", "couch",
-"дверь", "door", "ворота", "gate",
-}
-FURNITURE_TAGS = { "FustFurniture", "FustContainer", "FustStorage", "Furniture", "Container" }
-local furnitureList = {}
-local furnitureListSet = {}
-local furnitureChamsPool = {}
-local furnitureChamsAt = 0
-local furnitureScanDone = false
-local furniturePoolWanted = false
-local function furnitureMatches(name)
-local n = string.lower(tostring(name or ""))
-if n == "" then
-return false
-end
-for _, pat in ipairs(FURNITURE_PATTERNS) do
-if string.find(n, pat, 1, true) then
-return true
-end
-end
-return false
-end
-local function furnitureAdd(inst)
-if not inst or not inst.Parent then
-return
-end
-if not (inst:IsA("Model") or inst:IsA("BasePart")) then
-return
-end
-if furnitureListSet[inst] then
-return
-end
-if not inst:IsDescendantOf(Workspace) then
-return
-end
-furnitureListSet[inst] = true
-table.insert(furnitureList, inst)
-end
-local function furnitureScanChunked()
-if furnitureScanDone then
-return
-end
-furnitureScanDone = true
-task.spawn(function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-return
-end
-local okD, objs = pcall(function()
-return Workspace:GetDescendants()
-end)
-if not okD or type(objs) ~= "table" then
-return
-end
-local i = 0
-for _, d in ipairs(objs) do
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-return
-end
-pcall(function()
-if d:IsA("Model") or d:IsA("BasePart") then
-if furnitureMatches(d.Name) then
-furnitureAdd(d)
-end
-end
-end)
-i = i + 1
-if i % 500 == 0 then
-task.wait()
-end
-end
-print("[FUST] МЕБЕЛЬ: первичный скан завершён, найдено: " .. tostring(#furnitureList))
-furnitureChamsAt = 0
-end)
-end
-pcall(function()
-Library:Connect(Workspace.DescendantAdded, function(inst)
-if not FurnitureChams.Enabled then
-return
-end
-task.defer(function()
-pcall(function()
-if inst and (inst:IsA("Model") or inst:IsA("BasePart")) and furnitureMatches(inst.Name) then
-furnitureAdd(inst)
-end
-end)
-end)
-end)
-end)
-local function furnitureChamsTick()
-if not FurnitureChams.Enabled then
-if furniturePoolWanted then
-for i = 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-furniturePoolWanted = false
-end
-return
-end
-local now = os.clock()
-if now - furnitureChamsAt < 1.5 then
-return
-end
-furnitureChamsAt = now
-for i = #furnitureList, 1, -1 do
-local inst = furnitureList[i]
-if not inst.Parent or not inst:IsDescendantOf(Workspace) then
-furnitureListSet[inst] = nil
-table.remove(furnitureList, i)
-end
-end
-for _, tag in ipairs(FURNITURE_TAGS) do
-local okT, tagged = pcall(CollectionService.GetTagged, CollectionService, tag)
-if okT and type(tagged) == "table" then
-for _, inst in ipairs(tagged) do
-if inst.Parent and (inst:IsA("Model") or inst:IsA("BasePart")) then
-furnitureAdd(inst)
-end
-end
-end
-end
-local myChar = LocalPlayer.Character
-local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-local list = {}
-if myRoot then
-for _, inst in ipairs(furnitureList) do
-local okD, d = pcall(function()
-return (inst:GetPivot().Position - myRoot.Position).Magnitude
-end)
-if okD and d then
-table.insert(list, { inst = inst, d = d })
-end
-end
-table.sort(list, function(a, b)
-return a.d < b.d
-end)
-else
-for _, inst in ipairs(furnitureList) do
-table.insert(list, { inst = inst, d = 0 })
-end
-end
-local POOL_MAX = 20
-for i = 1, math.min(#list, POOL_MAX) do
-local inst = list[i].inst
-local h = furnitureChamsPool[i]
-if not h then
-local okH, created = pcall(function()
-local nh = Instance.new("Highlight")
-nh.Name = "PETUH_FurnitureChams"
-nh.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-nh.FillTransparency = FurnitureChams.Transparency
-nh.OutlineTransparency = 0
-nh.Parent = Workspace
-return nh
-end)
-if okH and created then
-h = created
-furnitureChamsPool[i] = created
-end
-end
-if h then
-pcall(function()
-h.Adornee = inst
-h.FillColor = FurnitureChams.Color
-h.OutlineColor = FurnitureChams.Color
-h.FillTransparency = FurnitureChams.Transparency
-h.Enabled = true
-end)
-if not h.Parent then
--- игра сносит Highlight — чамсы мебели невозможны, глушим честно
-FurnitureChams.Enabled = false
-furniturePoolWanted = false
-if UIRegistry.FurnitureChams and UIRegistry.FurnitureChams.Set then
-pcall(function() UIRegistry.FurnitureChams:Set(false) end)
-end
-warn("[FUST] МЕБЕЛЬ: Highlight сносится игрой — чамсы мебели отключены")
-break
-end
-end
-end
-for i = math.min(#list, POOL_MAX) + 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-furniturePoolWanted = true
-end
-task.spawn(function()
-while getgenv().FUST_SESSION == FUST_SESSION do
-pcall(furnitureChamsTick)
-task.wait(0.5)
-end
-end)
-FurnSection = EspPage:Section({ Name = "Мебель (чамсы)", Tab = "Лут", Side = 2 })
-UIRegistry.FurnitureChams = FurnSection:Toggle({
-Name = "Чамсы мебели",
-Flag = "FurnitureChams",
-Info = "Чамсы мебели: шкафы, ящики, локеры, стеллажи, комоды, кровати, двери. Пул из 20 Highlight'ов — подсвечены ближайшие. Скан идёт один раз при включении, новые объекты ловятся на лету.",
-Default = false,
-Callback = function(state)
-FurnitureChams.Enabled = state
-if state then
-furnitureScanChunked()
-else
-furniturePoolWanted = false
-for i = 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-end
-journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+�Л"))
 end
 })
 UIRegistry.FurnitureChamsColor = UIRegistry.FurnitureChams:Colorpicker({
@@ -1699,6 +1471,37 @@ PCKey = nil,        -- не используется (всегда автома�
 }
 AF_LastShot = 0
 AF_LastTargetPart = nil
+-- ===== 0.82: САЙЛЕНТ-АИМ (Silent Aim — движок VOMAGLA, перенос по заказу
+-- «в аимбот добавь новую вкладку, силент аим, возьми основу с вомгалы
+-- и перенеси к нам с обходом анти чита»). Мапы частей объявлены ЗДЕСЬ,
+-- ПЕРЕД UI (урок E-24: колбэки дропдауна дёргаются при создании меню).
+SA_PART_LABELS = {
+["Голова"] = "Head",
+["Тело"] = "Torso",
+["Root (центр)"] = "Root",
+}
+SA_PART_TO_LABEL = {
+Head = "Голова",
+Torso = "Тело",
+Root = "Root (центр)",
+}
+SA = {
+Enabled = false, -- главный тумблер (вкладка «Сайлент» на странице Аимбот)
+TargetPart = "Head", -- Head / Torso / Root (resolveAimPart)
+TargetMode = "Курсор", -- Курсор (ближе к центру экрана) / Дистанция
+HitChance = 100, -- % выстрелов, редиректящихся в цель (легитимные промахи)
+FOVRadius = 200, -- круг на экране (в цель — только внутри круга)
+MaxDistance = 500, -- макс. дистанция до цели (стадов)
+VisibleCheck = true, -- только видимая цель (кэш 0.2с espVisState) — анти-чит
+Manipulation = false, -- origin редирект-луча = камера (VOMAGLA SA_Manip)
+Jitter = 0.15, -- дрожание точки попадания (стадов) — анти-детект
+GunOnly = true, -- FireServer патчится только у Gun/Fire/Shoot/Hit ремоутов
+ShowFOV = true, -- рисовать FOV-круг
+TargetLine = false, -- линия от центра к цели
+IgnoreDowned = true, -- упавших не сайлентить
+SafeZoneFilter = true, -- в сейф-зоне не сайлентить (детектор 0.72)
+TeamCheck = true, -- своих не сайлентить
+}
 -- 0.50 CLEANUP: дублирующая инициализация AA_*/AIM_PART* удалена
 AA_EnemyNear = false
 AA_NearestDist = nil
@@ -3797,4 +3600,365 @@ Info = "Анти-тряска при выстреле: гасит крен, дё
 Default = false,
 Callback = function(state)
 AntiShake.Enabled = state
-journal("АНТ
+journal("АНТИ-ТРЯСКА " .. (state and "ВКЛ" or "ВЫКЛ"))
+print("[FUST] Анти-тряска " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AntiShakeRoll = RecoilSection:Toggle({
+Name = "АТ: крен",
+Flag = "AntiShakeRoll",
+Info = "Гасит наклон камеры вбок (крен) после выстрела.",
+Default = true,
+Callback = function(state)
+AntiShake.Roll = state
+journal("АТ крен " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AntiShakePosition = RecoilSection:Toggle({
+Name = "АТ: дёрганье позиции",
+Flag = "AntiShakePosition",
+Info = "Гасит дёрганье позиции камеры.",
+Default = true,
+Callback = function(state)
+AntiShake.Position = state
+journal("АТ позиция " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AntiShakeOscillation = RecoilSection:Toggle({
+Name = "АТ: дрожь прицела",
+Flag = "AntiShakeOscillation",
+Info = "Гасит дрожь прицела (осцилляцию).",
+Default = true,
+Callback = function(state)
+AntiShake.Oscillation = state
+journal("АТ дрожь " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+function AR_DriftPass()
+if not (AntiRecoil.Enabled and AntiRecoil.Drift) then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+if os.clock() < AR_AimBusyUntil then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+if os.clock() >= FUST_FireUntil then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+local camera = Workspace.CurrentCamera
+local myChar = LocalPlayer.Character
+local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
+if not (camera and myTool) then
+AR_LastPitch, AR_DriftFrames, AR_Anchor = nil, 0, nil
+return
+end
+pcall(function()
+local pitch = camera.CFrame.LookVector.Y
+local now = os.clock()
+if AR_LastPitch then
+local d = pitch - AR_LastPitch
+if d < -0.00005 or d > math.rad(2.5) then
+AR_DriftFrames = 0
+AR_Anchor = nil
+elseif d > 0.0001 then
+AR_LastDriftAt = now
+AR_DriftFrames = AR_DriftFrames + 1
+if not AR_Anchor then
+AR_Anchor = pitch - d
+end
+if AR_DriftFrames >= 2 then
+FUST_FireUntil = math.max(FUST_FireUntil, now + 0.35)
+end
+else
+if now - AR_LastDriftAt > 0.25 then
+AR_DriftFrames = 0
+AR_Anchor = nil
+end
+end
+end
+AR_LastPitch = pitch
+if AR_Anchor then
+local err = pitch - AR_Anchor
+if err > 0.0006 then
+local rate = 0.2 + 0.4 * math.clamp(AntiRecoil.DriftStrength, 0, 1)
+local theta = math.asin(math.clamp(err * rate, -1, 1))
+camera.CFrame = camera.CFrame * CFrame.Angles(-theta, 0, 0)
+AR_LastPitch = camera.CFrame.LookVector.Y
+end
+end
+end)
+end
+function FUST_BindFireTool(tool)
+if tool == FUST_FireTool then
+return
+end
+if FUST_FireConns then
+for _, c in ipairs(FUST_FireConns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+end
+FUST_FireConns = nil
+FUST_FireTool = tool
+if not tool then
+FUST_FireUntil = 0
+return
+end
+local conns = {}
+local function markFire()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+for _, c in ipairs(conns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+return
+end
+FUST_FireUntil = os.clock() + 0.6
+end
+local function markStop()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+return
+end
+FUST_FireUntil = math.max(FUST_FireUntil, os.clock() + 0.3)
+end
+table.insert(conns, tool.Activated:Connect(markFire))
+table.insert(conns, tool.Deactivated:Connect(markStop))
+FUST_FireConns = conns
+end
+getgenv().FUST_ASCleanup = function()
+if FUST_FireConns then
+for _, c in ipairs(FUST_FireConns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+end
+FUST_FireConns = nil
+FUST_FireTool = nil
+FUST_FireUntil = 0
+end
+function AS_Pass()
+local camera = Workspace.CurrentCamera
+local myChar = LocalPlayer.Character
+local myTool = myChar and myChar:FindFirstChildOfClass("Tool")
+if FreeCam.Enabled then
+AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
+AS_LastLX, AS_LastLZ = nil, nil
+AS_AnchorLook, AS_SmoothPos = nil, nil
+AS_PitchFlips, AS_YawFlips = 0, 0
+return
+end
+if not (AntiShake.Enabled and camera and myTool) then
+AS_LastRawPitch, AS_LastDp, AS_LastDy = nil, nil, nil
+AS_LastLX, AS_LastLZ = nil, nil
+AS_AnchorLook, AS_SmoothPos = nil, nil
+AS_PitchFlips, AS_YawFlips = 0, 0
+return
+end
+local aimBusy = os.clock() < AR_AimBusyUntil
+pcall(function()
+local cf = camera.CFrame
+local look = cf.LookVector
+local pos = cf.Position
+local now = os.clock()
+local firing = now < FUST_FireUntil
+if AntiShake.Roll and firing and math.abs(look.Y) < 0.999 then
+local roll = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
+if math.abs(roll) > math.rad(0.05) then
+camera.CFrame = CFrame.lookAt(pos, pos + look)
+cf = camera.CFrame
+end
+end
+if AntiShake.Position then
+if firing then
+if AS_SmoothPos and (pos - AS_SmoothPos).Magnitude < 1.5 then
+AS_SmoothPos = AS_SmoothPos:Lerp(pos, 0.35)
+camera.CFrame = CFrame.new(AS_SmoothPos) * (cf - cf.Position)
+cf = camera.CFrame
+else
+AS_SmoothPos = pos
+end
+else
+AS_SmoothPos = pos
+end
+else
+AS_SmoothPos = nil
+end
+if AS_LastRawPitch then
+local lx, lz = look.X, look.Z
+local hh = lx * lx + lz * lz
+local dp = look.Y - AS_LastRawPitch
+local dyaw = 0
+if AS_LastLX and hh > 0.04 and (AS_LastLX * AS_LastLX + AS_LastLZ * AS_LastLZ) > 0.04 then
+local cross = lx * AS_LastLZ - lz * AS_LastLX
+dyaw = math.asin(math.clamp(cross / hh, -1, 1))
+end
+if AntiShake.Oscillation and not aimBusy then
+local bandP = math.abs(dp) > 0.0001 and math.abs(dp) < math.rad(2.5)
+local bandY = math.abs(dyaw) > 0.0001 and math.abs(dyaw) < math.rad(2.5)
+local flipP = bandP and AS_LastDp ~= nil and math.abs(AS_LastDp) < math.rad(2.5) and ((dp > 0) ~= (AS_LastDp > 0))
+local flipY = bandY and AS_LastDy ~= nil and math.abs(AS_LastDy) < math.rad(2.5) and ((dyaw > 0) ~= (AS_LastDy > 0))
+if flipP then
+AS_PitchFlips = AS_PitchFlips + 1
+else
+AS_PitchFlips = 0
+end
+if flipY then
+AS_YawFlips = AS_YawFlips + 1
+else
+AS_YawFlips = 0
+end
+if (flipP or flipY) and firing then
+if not AS_AnchorLook then
+local back = cf
+if bandP then
+back = back * CFrame.Angles(-dp, 0, 0)
+end
+if bandY then
+back = back * CFrame.Angles(0, -dyaw, 0)
+end
+AS_AnchorLook = back.LookVector
+end
+AS_LastShakeAt = now
+FUST_FireUntil = math.max(FUST_FireUntil, now + 0.2)
+elseif not bandP and not bandY then
+if now - AS_LastShakeAt > 0.25 then
+AS_AnchorLook = nil
+end
+end
+if AS_AnchorLook and math.abs(AS_AnchorLook.Y) < 0.999 then
+local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
+if dotAng > math.rad(6) then
+AS_AnchorLook = nil
+elseif dotAng > 0.0006 then
+local target = CFrame.lookAt(cf.Position, cf.Position + AS_AnchorLook)
+camera.CFrame = cf:Lerp(target, 0.55)
+end
+end
+end
+AS_LastDp = dp
+AS_LastDy = dyaw
+end
+local look2 = camera.CFrame.LookVector
+AS_LastRawPitch = look2.Y
+AS_LastLX = look2.X
+AS_LastLZ = look2.Z
+end)
+end
+pcall(function()
+RunService:UnbindFromRenderStep("FUST_AR_Snap")
+RunService:UnbindFromRenderStep("FUST_AR_Restore")
+end)
+RunService:BindToRenderStep("FUST_AR_Snap", Enum.RenderPriority.Camera.Value + 1, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+RunService:UnbindFromRenderStep("FUST_AR_Snap")
+return
+end
+if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
+return
+end
+local camera = Workspace.CurrentCamera
+if camera then
+AR_SnapCF = camera.CFrame
+end
+end)
+RunService:BindToRenderStep("FUST_AR_Restore", Enum.RenderPriority.Last.Value + 1, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+RunService:UnbindFromRenderStep("FUST_AR_Restore")
+return
+end
+if AntiRecoil.Enabled or AntiShake.Enabled then
+local myChar = LocalPlayer.Character
+FUST_BindFireTool(myChar and myChar:FindFirstChildOfClass("Tool"))
+else
+FUST_BindFireTool(nil)
+end
+AR_DriftPass()
+AS_Pass()
+if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
+return
+end
+if os.clock() < AR_AimBusyUntil then
+return
+end
+if os.clock() >= FUST_FireUntil + 0.5 then
+return
+end
+local camera = Workspace.CurrentCamera
+if not (camera and AR_SnapCF) then
+return
+end
+pcall(function()
+local cur = camera.CFrame
+local dPos = (cur.Position - AR_SnapCF.Position).Magnitude
+local dUp = cur.LookVector.Y - AR_SnapCF.LookVector.Y
+if dPos < 1 and dUp > math.rad(AntiRecoil.Threshold) then
+camera.CFrame = CFrame.new(cur.Position) * AR_SnapCF.Rotation
+end
+end)
+end)
+AIM_PART_LABELS = {
+["Голова"] = "Head",
+["Тело"] = "Torso",
+["Ноги"] = "Legs",
+["Ближняя"] = "Closest",
+["Рандом"] = "Random",
+["Root (центр)"] = "Root", -- 0.80 ТЗ 3: root как отдельная аим-партия
+}
+AIM_PART_TO_LABEL = {
+Head = "Голова",
+Torso = "Тело",
+Legs = "Ноги",
+Closest = "Ближняя",
+Random = "Рандом",
+Root = "Root (центр)", -- 0.80 ТЗ 3
+}
+UIRegistry.AimPart = TargetSection:Dropdown({
+Name = "Аим парт",
+Items = { "Голова", "Тело", "Ноги", "Ближняя", "Рандом", "Root (центр)" },
+Default = "Голова",
+Flag = "AimPart",
+Info = "Куда целиться: ГОЛОВА, ТЕЛО, НОГИ, БЛИЖНЯЯ (самая близкая к тебе часть тела), РАНДОМ (перемешивает — палевнее меньше) или ROOT (ЦЕНТР — HumanoidRootPart, самая стабильная точка, 0.80).",
+Multi = false,
+Callback = function(label)
+Aim.Part = AIM_PART_LABELS[label] or "Head"
+journal("АИМ ПАРТ " .. tostring(Aim.Part))
+end
+})
+UIRegistry.AimPriority = TargetSection:Dropdown({
+Name = "Приоритет",
+Items = { "Прицел", "Дистанция", "Меньше HP" },
+Default = "Прицел",
+Flag = "AimPriority",
+Info = "Приоритет выбора цели: ближе к прицелу (Прицел), ближе по дистанции (Дистанция) или первым бьёт самого слабого (Меньше HP).",
+Multi = false,
+Callback = function(value)
+Aim.Priority = value
+journal("ПРИОРИТЕТ " .. tostring(value))
+end
+})
+-- ===== 0.80 ТЗ 3: ХВОСТЫ АИМБОТА =====
+UIRegistry.AimKeepTarget = TargetSection:Toggle({
+Name = "Удерживать цель вне FOV",
+Flag = "AimKeepTarget",
+Info = "ТЗ: KeepTarget — цель не отпускается, когда выходит за FOV-круг: аим держит её, пока жива, в дистанции и не за стеной (как в VOMAGLA).",
+Default = false,
+Callback = function(state)
+Aim.KeepTarget = state
+if not state then
+AIM_KeepModel = nil
+end
+journal("АИМ: УДЕРЖАНИЕ ЦЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimSafeZone = TargetSection:Toggle({
+Name = "Не аимить в сейф-зоне",
+Flag = "AimSafeZone",
+Info = "ТЗ: Safe-zone аим фильтр — игроки в сейф-зоне (детектор 0.72: атрибуты + зоны SafeZones/BuildingBlocked) не берутся в цель.",
+Default = false,
+Callback = function(state)
+Aim.Sa

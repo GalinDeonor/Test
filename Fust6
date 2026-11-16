@@ -1,31 +1,4 @@
- = false
-RES.Enabled = false
-WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
-WC.SelfEnabled = false -- 0.76: weapon chams self off
-WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
-if extraConn then
-pcall(function() extraConn:Disconnect() end)
-extraConn = nil
-end
-for i = 1, TR_POOL do
-local l = trPool[i]
-if l and l ~= false then
-pcall(function() l:Remove() end)
-end
-trPool[i] = nil
-end
-pcall(resClear)
-pcall(wespClear) -- 0.73: снять все подписи World ESP
--- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
-pcall(function()
-for _, obj in pairs(seDraw) do
-if type(obj) == "table" then
--- пул линий скелета
-for _, l in ipairs(obj) do
-pcall(function() l:Remove() end)
-end
-else
-pcall(function() obj:Remove() end)
+emove() end)
 end
 end
 end)
@@ -456,6 +429,24 @@ MobileButtonSize = Aim.MobileButtonSize,
 HotkeyKey = hotkeyKey,
 HotkeyMode = hotkeyMode,
 },
+-- 0.82: САЙЛЕНТ-АИМ — все настройки сохраняются (паттерн 0.78 Hits)
+SA = {
+Enabled = SA.Enabled,
+TargetPart = SA.TargetPart,
+TargetMode = SA.TargetMode,
+HitChance = SA.HitChance,
+FOVRadius = SA.FOVRadius,
+MaxDistance = SA.MaxDistance,
+VisibleCheck = SA.VisibleCheck,
+Manipulation = SA.Manipulation,
+Jitter = SA.Jitter,
+GunOnly = SA.GunOnly,
+ShowFOV = SA.ShowFOV,
+TargetLine = SA.TargetLine,
+IgnoreDowned = SA.IgnoreDowned,
+SafeZoneFilter = SA.SafeZoneFilter,
+TeamCheck = SA.TeamCheck,
+},
 AntiRecoil = {
 Enabled = AntiRecoil.Enabled,
 Rollback = AntiRecoil.Rollback,
@@ -588,6 +579,12 @@ Limit = RD.Limit,
 ColorPl = colorToTable(RD.ColorPl),
 ColorNPC = colorToTable(RD.ColorNPC),
 ColorLoot = colorToTable(RD.ColorLoot),
+-- 0.84: тим-чек радара
+ShowTeammates = RD.ShowTeammates,
+TeamCheck = RD.TeamCheck,
+ColorSelf = colorToTable(RD.ColorSelf),
+ColorTeam = colorToTable(RD.ColorTeam),
+ColorEnemy = colorToTable(RD.ColorEnemy),
 ColorRes = colorToTable(RD.ColorRes),
 ColorStone = colorToTable(RD.ColorStone),
 ColorMetal = colorToTable(RD.ColorMetal),
@@ -1162,8 +1159,13 @@ end
 if r.Size ~= nil then applyFlag("RadarSize", r.Size) end
 if r.Range ~= nil then applyFlag("RadarRange", r.Range) end
 if r.Limit ~= nil then applyFlag("RadarLimit", r.Limit) end
+-- 0.84: тим-чек радара
+if r.ShowTeammates ~= nil then applyFlag("RadarShowTeammates", r.ShowTeammates) end
+if type(r.TeamCheck) == "boolean" then RD.TeamCheck = r.TeamCheck end
 local rdPairs = {
 { "ColorPl", "RadarColorPl" }, { "ColorNPC", "RadarColorNPC" }, { "ColorLoot", "RadarColorLoot" },
+-- 0.84: тим-чек радара
+{ "ColorSelf", "RadarColorSelf" }, { "ColorTeam", "RadarColorTeam" }, { "ColorEnemy", "RadarColorEnemy" },
 { "ColorRes", "RadarColorRes" }, { "ColorStone", "RadarColorStone" }, { "ColorMetal", "RadarColorMetal" },
 { "ColorSulfur", "RadarColorSulfur" }, { "ColorTrees", "RadarColorTrees" },
 { "ColorBg", "RadarColorBg" }, { "ColorBorder", "RadarColorBorder" },
@@ -1449,6 +1451,29 @@ applyFlag("EvilSnipe", ev.Snipe)
 applyFlag("EvilK", ev.K)
 end
 end
+end
+-- 0.82: САЙЛЕНТ-АИМ — загрузка (паттерн «нет поля = дефолт»)
+if type(cfg.SA) == "table" then
+local sa = cfg.SA
+applyFlag("SAEnabled", sa.Enabled)
+if sa.TargetPart ~= nil then
+applyFlag("SATargetPart", SA_PART_TO_LABEL[sa.TargetPart] or "Голова")
+end
+if sa.TargetMode ~= nil then
+applyFlag("SATargetMode", sa.TargetMode)
+end
+if sa.HitChance ~= nil then applyFlag("SAHitChance", sa.HitChance) end
+if sa.FOVRadius ~= nil then applyFlag("SAFOVRadius", sa.FOVRadius) end
+if sa.MaxDistance ~= nil then applyFlag("SAMaxDistance", sa.MaxDistance) end
+if sa.VisibleCheck ~= nil then applyFlag("SAVisibleCheck", sa.VisibleCheck) end
+if sa.Manipulation ~= nil then applyFlag("SAManipulation", sa.Manipulation) end
+if sa.Jitter ~= nil then applyFlag("SAJitter", sa.Jitter) end
+if sa.GunOnly ~= nil then applyFlag("SAGunOnly", sa.GunOnly) end
+if sa.ShowFOV ~= nil then applyFlag("SAShowFOV", sa.ShowFOV) end
+if sa.TargetLine ~= nil then applyFlag("SATargetLine", sa.TargetLine) end
+if sa.IgnoreDowned ~= nil then applyFlag("SAIgnoreDowned", sa.IgnoreDowned) end
+if sa.SafeZoneFilter ~= nil then applyFlag("SASafeZone", sa.SafeZoneFilter) end
+if sa.TeamCheck ~= nil then applyFlag("SATeamCheck", sa.TeamCheck) end
 end
 if type(cfg.Whitelist) == "table" then
 table.clear(Whitelist)
@@ -2132,7 +2157,11 @@ end
 rayParams.IgnoreWater = false
 local maxDist = 1000
 local okR, result = pcall(function()
-return Workspace:Raycast(camPos, camLook * maxDist, rayParams)
+-- 0.82: SA_GUARD — наш луч (превью баллистики): сайлент не редиректит
+SA_GUARD = true
+local saR = Workspace:Raycast(camPos, camLook * maxDist, rayParams)
+SA_GUARD = false
+return saR
 end)
 local hitPos
 if okR and result and result.Position then
@@ -2175,14 +2204,77 @@ local okH, errH = pcall(function()
 local old
 old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
 local method = getnamecallmethod()
-if method == "Raycast" and self == Workspace and S.Bullets.Enabled then
+-- 0.83 FPS E-25a: если ни пули, ни сайлент не вкл — выходим ДО любых
+-- проверок. Раньше КАЖДЫЙ namecall в игре (FireServer синхры движения,
+-- RPC, RemoteEvent и пр. — десятки в секунду) проходил через
+-- typeof/checkcaller/Magnitude/cam.CFrame.Position. Теперь 1 булева → вылет.
+if not ((SA and SA.Enabled) or (S and S.Bullets and S.Bullets.Enabled)) then
+return old(self, ...)
+end
+-- 0.82 САЙЛЕНТ-АИМ (движок VOMAGLA): FireServer — патч координат
+-- выстрела на позицию цели. Анти-чит-обход: GunOnly (только оружейные
+-- ремоуты — движение/интеракции не трогаем), HitChance (легитимные
+-- промахи), saTargetPos уже с джиттером (не в мёртвый центр).
+if method == "FireServer" and SA.Enabled and saTargetPos then
+local okGun = true
+if SA.GunOnly then
+local okN, fullName = pcall(function()
+return self:GetFullName()
+end)
+okGun = okN and type(fullName) == "string"
+and (string.find(fullName, "Gun", 1, true)
+or string.find(fullName, "Fire", 1, true)
+or string.find(fullName, "Shoot", 1, true)
+or string.find(fullName, "Hit", 1, true))
+end
+if okGun and math.random(1, 100) <= (SA.HitChance or 100) then
+local args = table.pack(...)
+for i = 1, args.n do
+local a = args[i]
+if typeof(a) == "Vector3" then
+args[i] = saTargetPos
+elseif typeof(a) == "CFrame" then
+args[i] = CFrame.new(saTargetPos)
+end
+end
+return old(self, table.unpack(args, 1, args.n))
+end
+end
+-- Raycast: (1) трейсеры пуль с 0.77; (2) 0.82 САЙЛЕНТ — редирект
+-- выстрельного луча в цель. Наши СОБСТВЕННЫЕ лучи (SA_GUARD — wallcheck/
+-- ESP-виз/превью; checkcaller — экзекуторный вызов) НЕ редиректятся:
+-- анти-чит не видит петли, наши проверки не врут.
+if method == "Raycast" and self == Workspace then
 local origin, direction, rayParams = ...
 if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+if SA_GUARD or (type(checkcaller) == "function" and checkcaller()) then
+return old(self, ...)
+end
 local mag = direction.Magnitude
 local cam = Workspace.CurrentCamera
 local camPos = cam and cam.CFrame.Position
 if mag > 50 and camPos and (origin - camPos).Magnitude <= 5 then
-if not btIsTeammateShot(origin) then
+if SA.Enabled and saTargetPos then
+local newOrigin = origin
+if SA.Manipulation then
+newOrigin = camPos
+end
+local newDir = (saTargetPos - newOrigin).Unit * mag
+local result = old(self, newOrigin, newDir, rayParams)
+if S.Bullets.Enabled and result and not btIsTeammateShot(origin) then
+task.spawn(btCreateTrace, newOrigin, result.Position)
+if S.Bullets.ImpactDots or S.Bullets.ImpactRings then
+task.spawn(btCreateImpact, result.Position)
+end
+end
+return result
+end
+-- 0.83 FPS E-25b: путь «трассер пуль» (не-SA) — только если пули ВКЛ.
+-- Раньше ЛЮБОЙ луч из камеры (mag>50 + origin у камеры) считался «пулей»:
+-- визчеки игры, движение, NPC-AI → task.spawn + btCreateTrace. Теперь
+-- gating по S.Bullets.Enabled (сверху уже отсечён «оба выкл», поэтому
+-- сюда доходим только если SA вкл БЕЗ цели ИЛИ Bullets вкл).
+if S.Bullets.Enabled and not btIsTeammateShot(origin) then
 local result = old(self, ...)
 if result then
 task.spawn(btCreateTrace, origin, result.Position)
@@ -2677,7 +2769,11 @@ espVisRayParams.FilterDescendantsInstances = { LocalPlayer.Character, char }
 else
 espVisRayParams.FilterDescendantsInstances = { char }
 end
-return Workspace:Raycast(camPos, point - camPos, espVisRayParams) == nil
+-- 0.82: SA_GUARD — наш луч (ESP-визчек): сайлент-редирект его не трогает
+SA_GUARD = true
+local saHit = Workspace:Raycast(camPos, point - camPos, espVisRayParams)
+SA_GUARD = false
+return saHit == nil
 end
 function espVisState(char, root, camPos, now)
 local hit = espVisCache[char]
@@ -2855,22 +2951,23 @@ hitboxAppliedCount = hitboxAppliedCount + 1
 local safeSize = math.clamp(S.Hitbox.Size, 2, 8)
 local targetSize = Vector3.new(safeSize, safeSize, safeSize)
 pcall(function()
-if root.Size ~= targetSize then
-root.Size = targetSize
-end
-root.Transparency = S.Hitbox.Transparency
-root.CanCollide = false
-root.CanQuery = true
+-- 0.83 FPS E-25c: equality-checks на ВСЕ записи. Раньше каждый кадр
+-- КАЖДОМу игроку писались Transparency/CanCollide/CanQuery без проверки
+-- → 30 игроков × 3 свойства = 90 property-set в кадр = спайк FPS.
+if root.Size ~= targetSize then root.Size = targetSize end
+if root.Transparency ~= S.Hitbox.Transparency then root.Transparency = S.Hitbox.Transparency end
+if root.CanCollide ~= false then root.CanCollide = false end
+if root.CanQuery ~= true then root.CanQuery = true end
 end)
 end
 if not expanded then
 pcall(function()
-if root.Size ~= orig.Size then
-root.Size = orig.Size
-end
-root.Transparency = orig.Transparency
-root.CanCollide = orig.CanCollide
-root.CanQuery = orig.CanQuery
+-- 0.83 FPS E-25c: equality-checks на restore — иначе при выключенном
+-- хитбоксе каждый кадр каждому игроку писались 3 одинаковых свойства.
+if root.Size ~= orig.Size then root.Size = orig.Size end
+if root.Transparency ~= orig.Transparency then root.Transparency = orig.Transparency end
+if root.CanCollide ~= orig.CanCollide then root.CanCollide = orig.CanCollide end
+if root.CanQuery ~= orig.CanQuery then root.CanQuery = orig.CanQuery end
 end)
 end
 end
@@ -3920,6 +4017,7 @@ local KL_INTERESTING = {
 "BulletsGradient", "BulletsTaper", "BulletsGlow", "BulletsRainbow", "BulletsPulse", -- 0.77 ТЗ 13
 "BulletsImpactDots", "BulletsImpactRings", "BulletsBallisticPreview", "BulletsLimit", "BulletsRange",
 "HitsHM", "HitsLog", "HitsSound", "HitsKillFlash", "HitsDoubleKill", -- 0.78 ТЗ 15: Hits
+"SAEnabled", "SAHitChance", "SAManipulation", "SAJitter", "SAGunOnly", -- 0.82: сайлент-аим
 "FreeCamEnabled", "FreeCamSpeed", "FreeCamAutoFly",
 "AntiRecoilEnabled", "AntiRecoilRollback", "AntiRecoilDrift",
 "AntiShakeEnabled", "AntiShakeRoll", "AntiShakePosition", "AntiShakeOscillation",
@@ -3956,6 +4054,9 @@ end
 end
 if type(Aim) == "table" then
 table.insert(lines, "  [state] Aim.Enabled=" .. tostring(Aim.Enabled) .. " FOV=" .. tostring(Aim.FOV) .. " Smooth=" .. tostring(Aim.Smooth) .. " WallCheck=" .. tostring(Aim.WallCheck))
+end
+if type(SA) == "table" then
+table.insert(lines, "  [state] SA.Enabled=" .. tostring(SA.Enabled) .. " HitChance=" .. tostring(SA.HitChance) .. " Jitter=" .. tostring(SA.Jitter) .. " GunOnly=" .. tostring(SA.GunOnly) .. " Manipulation=" .. tostring(SA.Manipulation))
 end
 if type(Evil) == "table" then
 table.insert(lines, "  [state] Evil.Enabled=" .. tostring(Evil.Enabled) .. " AutoPred=" .. tostring(Evil.AutoPred) .. " Snipe=" .. tostring(Evil.Snipe) .. " K=" .. tostring(Evil.K))
@@ -4103,7 +4204,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.81 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.84 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

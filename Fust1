@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.81 DELTA+XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.84 DELTA+XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,93 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.84 — МИКРО-HUD DRAG + РАДАР ПО КОМАНДАМ (заказ: «микро хад,
+    он двигаеться только вверх вниз а не свободно исправь это, радар
+    сделай так, я на радаре зеленый, тимейты темно зеленые но по
+    умолчанию не показываються, враги красные»):
+    • МИКРО-HUD DRAG: переписан на delta-based (input.Position -
+      hudDragLastInput каждый кадр). Раньше start-based (hudFrameStart
+      + delta от клика), что математически должно работать — но
+      пользователь жаловался на «только вверх-вниз». Delta-based
+      надёжнее: нет stale state, нет зависимости от AbsolutePosition
+      в момент клика (которая может быть 0 из-за AutomaticSize). Теперь
+      Х и Y двигаются СВОБОДНО.
+    • РАДАР — цвета по командам: Я (стрелка в центре) = зелёный
+      (RD.ColorSelf), тимейты = тёмно-зелёные (RD.ColorTeam), враги =
+      красные (RD.ColorEnemy). Тимейты по умолчанию СКРЫТЫ (тумблер
+      «Радар: показывать тиммейтов» — Default=false). Team-чек по
+      plr.Team == LocalPlayer.Team. Старый ColorPl в маркерах НЕ
+      используется (в таблице оставлен для старых конфигов — не ломаем
+      совместимость). 3 новых колорпикера на тумблере «Радар».
+    • Save/load: 5 новых полей RD (ShowTeammates/TeamCheck/ColorSelf/
+      ColorTeam/ColorEnemy) — сохраняются в cfg.RD, переживают перезаход.
+    • Анти-чит-статус: E-19 чисто (свойств персонажа не пишем); UI только
+      в PlayerGui/CoreGui; новых хуков НЕТ.
+
+    НОВОЕ В 0.83 — FPS + ФРИКАМ-МЫШЬ НА ПК (заказ: «чит дико сжирает фпс,
+    поправь, на пк в фрикаме нельзя повернуть мышкой»):
+    • FPS-1 (E-25a): hookmetamethod __namecall — РАННИЙ ВЫХОД если ни
+      пули, ни сайлент не вкл. Раньше КАЖДЫЙ namecall в игре (синхры
+      движения, RPC — десятки в секунду) проходил через typeof/
+      checkcaller/Magnitude/cam.CFrame.Position. Теперь 1 булева → вылет.
+    • FPS-2 (E-25b): Raycast-ветка хука — путь «трассер пуль» (не-SA)
+      теперь gating по S.Bullets.Enabled. Раньше ЛЮБОЙ луч из камеры
+      (mag>50 + origin у камеры) считался «пулей» — task.spawn +
+      btCreateTrace на визчеки игры. Теперь только если пули ВКЛ.
+    • FPS-3 (E-25c): Hitbox apply/restore — equality-checks на
+      Transparency/CanCollide/CanQuery. Раньше КАЖДЫЙ кадр КАЖДОМу
+      игроку писались 3 свойства (даже если не изменились) → 30 игроков
+      × 3 записи = 90 property-set в кадр = спайк. Теперь: при изменении.
+    • ФРИКАМ-МЫШЬ (E-26): на ПК во фрикаме MouseBehavior=LockCenter —
+      мышь крутит камеру как в любой игре (раньше требовалось ПКМ+мышь,
+      что большинство юзеров не понимало). При выключении — Default.
+      Стрелки остаются запасным каналом. Touch-версия не тронута.
+    • Анти-чит-статус: E-19 чисто (свойств персонажа не пишем), ID-имена
+      только в PlayerGui/CoreGui, hookmetamethod без новых таблиц.
+
+    НОВОЕ В 0.82 — САЙЛЕНТ-АИМ (заказ: «в аимбот добавь новую вкладку,
+    силент аим, возьми основу с вомгалы и перенеси к нам с обходом
+    анти чита»). НОВАЯ ВКЛАДКА «Сайлент» на странице Аимбот (2 секции,
+    15 флагов). Движок VOMAGLA: FireServer (координаты выстрела ->
+    позиция цели) + Raycast (редирект выстрельного луча). Хук ОДИН на
+    весь чит (пули с 0.53 + сайлент с 0.82) — не дублируется. Сделано:
+    • ЦЕЛЬ: каждый кадр из аим-лупа (ДО раннего выхода «аим выкл» —
+      сайлент независим от аимбота, как в VOMAGLA). Фильтры: тим-чек,
+      вайтлист, сейф-зона (детектор 0.72), downed, мёртвые. Видимость —
+      кэш 0.2с (espVisState — тот же движок, что ESP VisCheck; "wall" =
+      пропуск). Выбор: Курсор (ближе к центру) / Дистанция. Партия:
+      Голова/Тело/Root (центр) через resolveAimPart.
+    • FOV-КРУГ (Drawing.Circle через SafeDrawing, зелёный = цель
+      захвачена) + ЛИНИЯ К ЦЕЛИ (Drawing.Line) — создаются один раз,
+      в кадре только свойства (правило 0.65).
+    • АНТИ-ЧИТ-ОБХОД (не удаление функций — смена подхода):
+      (а) ДЖИТТЕР точки попадания (0..1 ст, дефолт 0.15): точка каждый
+          кадр случайно смещается вокруг цели — не мёртвый центр 100%
+          выстрелов (статистический флаг анти-чита). ОДИН джиттер на
+          кадр: Raycast-редирект и FireServer-патч бьют в ОДНУ точку —
+          сервер видит согласованный выстрел (нет рассинхрона
+          «направление != хит»).
+      (б) ХИТЧАНС (0..100%): часть выстрелов НЕ редиректится — легитимные
+          промахи (95-98 выглядят человечнее).
+      (в) GUNONLY (дефолт ВКЛ): FireServer патчится ТОЛЬКО у ремоутов с
+          Gun/Fire/Shoot/Hit в имени (наш апгрейд над VOMAGLA — тот
+          патчил ВСЕ ремоуты: движение/интеракции искажались).
+      (г) VISIBLECHECK (дефолт ВКЛ): только прямая видимость — стрельба
+          сквозь стену = мгновенный флаг.
+      (д) SA_GUARD + checkcaller: наши СОБСТВЕННЫЕ лучи (wallcheck
+          аимбота, ESP-визчек, превью баллистики) НЕ редиректятся —
+          анти-чит не увидит петли, наши проверки не врут.
+      (е) МАНИПУЛЯЦИЯ (тумблер, «включи если не регает» — SA_Manip в
+          VOMAGLA): origin редирект-луча = камера — против серверных
+          проверок «выстрел от глаз».
+      (ж) Сейф-зона/downed/тим-чек — урон в сейве блокируется игрой,
+          добивание трупов подозрительно: в цель не берутся.
+    • КОНФИГ: cfg.SA (15 полей) — save/load с гвардами «нет поля =
+      дефолт» (паттерн 0.78 Hits). KL-лог: SAEnabled/SAHitChance/
+      SAManipulation/SAJitter/SAGunOnly + стейт-снапшот при кике.
+    • ФРИКАМ: во фрикаме сайлент выключается (выстрелы «из тела, пока
+      камера летит» = палево). E-19: в персонажа/мир НЕ пишется ничего.
 
     НОВОЕ В 0.81 — ФИКС ColorLooking + АНТИЧИТ-АДАПТАЦИЯ (заказ: «это
     исправь, и сверься с файлом багом, адаптируй чит под анти чит, функции
@@ -1282,7 +1369,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.81 DELTA+XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.84 DELTA+XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1330,7 +1417,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.81"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.84"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1606,7 +1693,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.81 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.84 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -1841,106 +1928,4 @@ end
 self.Tween:Pause()
 end
 Tween.Play = function(self)
-if not self.Tween then
-return
-end
-self.Tween:Play()
-end
-Tween.Clean = function(self)
-if not self.Tween then
-return
-end
-Tween:Pause()
-self = nil
-end
-end
-local Instances = { } do
-Instances.__index = Instances
-Instances.Create = function(self, Class, Properties)
-local NewItem = {
-Instance = InstanceNew(Class),
-Properties = Properties,
-Class = Class
-}
-setmetatable(NewItem, Instances)
-for Property, Value in NewItem.Properties do
-NewItem.Instance[Property] = Value
-end
-return NewItem
-end
-Instances.AddToTheme = function(self, Properties)
-if not self.Instance then
-return
-end
-Library:AddToTheme(self, Properties)
-return self
-end
-Instances.ChangeItemTheme = function(self, Properties)
-if not self.Instance then
-return
-end
-Library:ChangeItemTheme(self, Properties)
-end
-Instances.Connect = function(self, Event, Callback, Name)
-if not self.Instance then
-return
-end
-if not self.Instance[Event] then
-return
-end
-return Library:Connect(self.Instance[Event], Callback, Name)
-end
-Instances.Tween = function(self, Info, Goal)
-if not self.Instance then
-return
-end
-return Tween:Create(self, Info, Goal)
-end
-Instances.Disconnect = function(self, Name)
-if not self.Instance then
-return
-end
-return Library:Disconnect(Name)
-end
-Instances.Clean = function(self)
-if not self.Instance then
-return
-end
-self.Instance:Destroy()
-self = nil
-end
-Instances.MakeDraggable = function(self)
-if not self.Instance then
-return
-end
-local Gui = self.Instance
-local Dragging = false
-local DragStart
-local StartPosition
-local Set = function(Input)
-local DragDelta = Input.Position - DragStart
-local NewX = StartPosition.X.Offset + DragDelta.X
-local NewY = StartPosition.Y.Offset + DragDelta.Y
-local ScreenSize = Gui.Parent.AbsoluteSize
-local GuiSize = Gui.AbsoluteSize
-local MaxX = ScreenSize.X - GuiSize.X
-local MaxY = ScreenSize.Y - GuiSize.Y
-if MaxX >= 0 then
-NewX = MathClamp(NewX, 0, MaxX)
-end
-if MaxY >= 0 then
-NewY = MathClamp(NewY, 0, MaxY)
-end
-self:Tween(TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(0, NewX, 0, NewY)})
-end
-local InputChanged
-self:Connect("InputBegan", function(Input)
-if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-Dragging = true
-DragStart = Input.Position
-StartPosition = Gui.Position
-if InputChanged then
-return
-end
-InputChanged = Input.Changed:Connect(function()
-if Inp
+if not self.Tween th
