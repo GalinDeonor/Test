@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.84 DELTA+XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.85 XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,33 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.85 — ДВЕ ВЕТКИ + ФИКС РЕСПАВНА + DROP DELTA (заказ: «раздели
+    чит на две ветки, выбор при запуске. Первая основная (тест), вторая
+    стабильная — только ESP + NPC ESP + полная вкладка аимбота. При смерти
+    с читом после респавна не можешь ходить. На дельту забиваем, ксено теперь»):
+    • ВЕТКИ (выбор при запуске): диалог с двумя кнопками — «ОСНОВНАЯ (тест)»
+      и «СТАБИЛЬНАЯ». Тестовая = все функции как были. Стабильная = только
+      ESP (полный), ESP ботов, полная вкладка Аимбота (прицел, отдача,
+      авто-стрельба, злой аим, хитбокс). Всё остальное (сайлент, пули,
+      фрикам, радар, трассеры, лут, World ESP, Resource ESP, Hits, InvHUD,
+      LAY, Self ESP, Weapon Chams, X-Ray, FOV, Anti-AFK) — ИСКЛЮЧЕНО:
+      секции создаются как FUST_DUMMY (no-op), UI не появляется, Enabled
+      остаётся false. Хук hookmetamethod НЕ ставится. FreeCam pcall — ранний
+      return. Три uiStep (Фрикам/Чамсы мебели/World ESP) — ранний return.
+    • E-29 ФИКС РЕСПАВНА: CharacterAdded listener принудительно чистит
+      FreeCam-состояние (controls:Enable, TouchGui.Enabled=true, Backpack
+      core GUI on, MouseBehavior=Default, CameraType=Custom) при каждом
+      респавне. Причина: если фрикам был активен при смерти — controls
+      оставался Disable, CAS-бинд FUSTFreecamKeySink (приоритет 2M) ловил
+      W/A/S/D/Space/Ctrl + PlayerActions → после респавна новый персонаж
+      НЕ мог ходить. Теперь чистится автоматически (даже в тестовой ветке).
+      В стабильной ветке — фрикам вообще нет, хука нет → баг не возникает.
+    • DROP DELTA: «на дельту забивай хуй, мы играем на ксено теперь».
+      Версионная строка: DELTA+XENO → XENO. Код по-прежнему кросс-платформенный
+      (SafeDrawing, no-bitshift, no-task.wait-in-render) — но тестируем только на Xeno.
+    • Анти-чит-статус: E-19 чисто; в стабильной ветке НЕТ hookmetamethod
+      (самый детектимый метод) — только ESP Drawing + hitbox + camera lerp.
 
     НОВОЕ В 0.84 — МИКРО-HUD DRAG + РАДАР ПО КОМАНДАМ (заказ: «микро хад,
     он двигаеться только вверх вниз а не свободно исправь это, радар
@@ -1369,7 +1396,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.84 DELTA+XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.85 XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1417,7 +1444,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.84"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.85"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1648,6 +1675,109 @@ end
 getgenv().FUST_ASCleanup = nil
 local FUST_SESSION = {}
 getgenv().FUST_SESSION = FUST_SESSION
+
+-- 0.85: ВЕТКИ — выбор при запуске (ТЕСТ = все функции / СТАБИЛЬНАЯ = ESP + NPC + Аимбот).
+-- FUST_STABLE = true → стабильная ветка; false → тестовая (по умолчанию).
+-- Диалог показывает две кнопки, ждёт выбора, потом продолжает загрузку.
+local FUST_STABLE = false
+do
+local selOK = false
+pcall(function()
+local selGui = Instance.new("ScreenGui")
+selGui.Name = "FUSTBranchSelect"
+selGui.ResetOnSpawn = false
+selGui.DisplayOrder = 99999
+selGui.IgnoreGuiInset = true
+local selParent = (gethui and gethui()) or game:GetService("CoreGui")
+pcall(function() selGui.Parent = selParent end)
+if not selGui.Parent then
+selGui.Parent = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
+end
+local bg = Instance.new("Frame")
+bg.Size = UDim2.new(0, 380, 0, 230)
+bg.Position = UDim2.new(0.5, -190, 0.5, -115)
+bg.BackgroundColor3 = Color3.fromRGB(20, 12, 12)
+bg.BorderSizePixel = 0
+bg.Parent = selGui
+local bc = Instance.new("UICorner")
+bc.CornerRadius = UDim.new(0, 14)
+bc.Parent = bg
+local bs = Instance.new("UIStroke")
+bs.Color = Color3.fromRGB(255, 60, 60)
+bs.Thickness = 2
+bs.Transparency = 0.2
+bs.Parent = bg
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -20, 0, 32)
+title.Position = UDim2.new(0, 10, 0, 12)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 17
+title.TextColor3 = Color3.fromRGB(255, 100, 100)
+title.Text = "ПЬЯНЫЙ ПЕТУХ — выбор ветки"
+title.Parent = bg
+local testBtn = Instance.new("TextButton")
+testBtn.Size = UDim2.new(0.9, 0, 0, 56)
+testBtn.Position = UDim2.new(0.05, 0, 0, 54)
+testBtn.Text = "ОСНОВНАЯ (тест)\nвсе функции — ESP, аим, сайлент, пули, фрикам, радар..."
+testBtn.Font = Enum.Font.GothamBold
+testBtn.TextSize = 12
+testBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
+testBtn.BackgroundColor3 = Color3.fromRGB(70, 22, 22)
+testBtn.BorderSizePixel = 0
+testBtn.Parent = bg
+local tc = Instance.new("UICorner")
+tc.CornerRadius = UDim.new(0, 10)
+tc.Parent = testBtn
+local stableBtn = Instance.new("TextButton")
+stableBtn.Size = UDim2.new(0.9, 0, 0, 56)
+stableBtn.Position = UDim2.new(0.05, 0, 0, 120)
+stableBtn.Text = "СТАБИЛЬНАЯ\nтолько ESP + боты + полная вкладка аимбота"
+stableBtn.Font = Enum.Font.GothamBold
+stableBtn.TextSize = 12
+stableBtn.TextColor3 = Color3.fromRGB(220, 255, 220)
+stableBtn.BackgroundColor3 = Color3.fromRGB(22, 60, 36)
+stableBtn.BorderSizePixel = 0
+stableBtn.Parent = bg
+local sc = Instance.new("UICorner")
+sc.CornerRadius = UDim.new(0, 10)
+sc.Parent = stableBtn
+local hint = Instance.new("TextLabel")
+hint.Size = UDim2.new(1, -20, 0, 30)
+hint.Position = UDim2.new(0, 10, 0, 188)
+hint.BackgroundTransparency = 1
+hint.Font = Enum.Font.Gotham
+hint.TextSize = 10
+hint.TextColor3 = Color3.fromRGB(180, 170, 170)
+hint.TextWrapped = true
+hint.Text = "Стабильная без хуков и фрикама — для новой игры (нет бага с ходьбой после респавна)."
+hint.TextXAlignment = Enum.TextXAlignment.Left
+hint.Parent = bg
+local selDone = Instance.new("BindableEvent")
+testBtn.MouseButton1Click:Connect(function()
+FUST_STABLE = false
+selDone:Fire()
+end)
+stableBtn.MouseButton1Click:Connect(function()
+FUST_STABLE = true
+selDone:Fire()
+end)
+selDone.Event:Wait()
+selGui:Destroy()
+selOK = true
+end)
+if not selOK then
+FUST_STABLE = false -- фолбэк: если диалог упал — тестовая ветка
+end
+end
+getgenv().FUST_STABLE = FUST_STABLE
+print("[FUST] Ветка: " .. (FUST_STABLE and "СТАБИЛЬНАЯ (ESP+NPC+Аимбот)" or "ОСНОВНАЯ/тест (все функции)"))
+
+-- 0.85: FUST_DUMMY — no-op section для исключённых фич в стабильной ветке.
+-- Любой вызов метода возвращает сам dummy (chainable, ничего не делает).
+-- UIRegistry.SomeFlag = FUST_DUMMY → потом Set/Get/etc не падают.
+local FUST_DUMMY = setmetatable({}, {__index = function() return function() return FUST_DUMMY end end})
+
 pcall(function()
 for _, plr in ipairs(Players:GetPlayers()) do
 local c = plr.Character
@@ -1693,7 +1823,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.84 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.85 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -1727,205 +1857,4 @@ local UDim2FromOffset = UDim2.fromOffset
 local Vector2New = Vector2.new
 local Vector3New = Vector3.new
 local MathClamp = math.clamp
-local MathFloor = math.floor
-local MathAbs = math.abs
-local MathSin = math.sin
-local TableInsert = table.insert
-local TableFind = table.find
-local TableRemove = table.remove
-local TableConcat = table.concat
-local TableClone = table.clone
-local TableUnpack = table.unpack
-local StringFormat = string.format
-local StringFind = string.find
-local StringGSub = string.gsub
-local StringLower = string.lower
-local StringLen = string.len
-local InstanceNew = Instance.new
-local RectNew = Rect.new
-Library = {
-Theme = { },
-MenuKeybind = tostring(Enum.KeyCode.RightControl),
-Flags = { },
-Tween = {
-Time = 0.28,
-Style = Enum.EasingStyle.Quint,
-Direction = Enum.EasingDirection.Out
-},
-FadeSpeed = 0.2,
-Folders = {
-Directory = "Petuh",
-Configs = "Petuh/Configs",
-Assets = "Petuh/Assets",
-},
-Pages = { },
-Sections = { },
-Connections = { },
-Threads = { },
-ThemeMap = { },
-ThemeItems = { },
-OpenFrames = { },
-SetFlags = { },
-UnnamedConnections = 0,
-UnnamedFlags = 0,
-Holder = nil,
-NotifHolder = nil,
-UnusedHolder = nil,
-Font = nil
-}
-Library.__index = Library
-Library.Sections.__index = Library.Sections
-Library.Pages.__index = Library.Pages
-local Keys = {
-["Unknown"] = "Unknown",
-["Backspace"] = "Back",
-["Tab"] = "Tab",
-["Clear"] = "Clear",
-["Return"] = "Return",
-["Pause"] = "Pause",
-["Escape"] = "Escape",
-["Space"] = "Space",
-["QuotedDouble"] = '"',
-["Hash"] = "#",
-["Dollar"] = "$",
-["Percent"] = "%",
-["Ampersand"] = "&",
-["Quote"] = "'",
-["LeftParenthesis"] = "(",
-["RightParenthesis"] = " )",
-["Asterisk"] = "*",
-["Plus"] = "+",
-["Comma"] = ",",
-["Minus"] = "-",
-["Period"] = ".",
-["Slash"] = "`",
-["Three"] = "3",
-["Seven"] = "7",
-["Eight"] = "8",
-["Colon"] = ":",
-["Semicolon"] = ";",
-["LessThan"] = "<",
-["GreaterThan"] = ">",
-["Question"] = "?",
-["Equals"] = "=",
-["At"] = "@",
-["LeftBracket"] = "LeftBracket",
-["RightBracket"] = "RightBracked",
-["BackSlash"] = "BackSlash",
-["Caret"] = "^",
-["Underscore"] = "_",
-["Backquote"] = "`",
-["LeftCurly"] = "{",
-["Pipe"] = "|",
-["RightCurly"] = "}",
-["Tilde"] = "~",
-["Delete"] = "Delete",
-["End"] = "End",
-["KeypadZero"] = "Keypad0",
-["KeypadOne"] = "Keypad1",
-["KeypadTwo"] = "Keypad2",
-["KeypadThree"] = "Keypad3",
-["KeypadFour"] = "Keypad4",
-["KeypadFive"] = "Keypad5",
-["KeypadSix"] = "Keypad6",
-["KeypadSeven"] = "Keypad7",
-["KeypadEight"] = "Keypad8",
-["KeypadNine"] = "Keypad9",
-["KeypadPeriod"] = "KeypadP",
-["KeypadDivide"] = "KeypadD",
-["KeypadMultiply"] = "KeypadM",
-["KeypadMinus"] = "KeypadM",
-["KeypadPlus"] = "KeypadP",
-["KeypadEnter"] = "KeypadE",
-["KeypadEquals"] = "KeypadE",
-["Insert"] = "Insert",
-["Home"] = "Home",
-["PageUp"] = "PageUp",
-["PageDown"] = "PageDown",
-["RightShift"] = "RightShift",
-["LeftShift"] = "LeftShift",
-["RightControl"] = "RightControl",
-["LeftControl"] = "LeftControl",
-["LeftAlt"] = "LeftAlt",
-["RightAlt"] = "RightAlt"
-}
-local Themes = {
-["Preset"] = {
-["Background"] = FromRGB(9, 9, 12),
-["Outline"] = FromRGB(34, 34, 43),
-["Inline"] = FromRGB(20, 20, 26),
-["Accent"] = FromRGB(139, 149, 246),
-["Text"] = FromRGB(235, 235, 242),
-["Element"] = FromRGB(29, 29, 37)
-}
-}
-Library.Theme = TableClone(Themes["Preset"])
-Library.MenuBgFrames = {} -- 0.60: фреймы фона окна чита
-Library.PanelFrames = {} -- 0.67: панельки секций (для прозрачности панелек)
-for Index, Value in Library.Folders do
-pcall(function()
-if not isfolder(Value) then
-makefolder(Value)
-end
-end)
-end
-local Tween = { } do
-Tween.__index = Tween
-Tween.Create = function(self, Item, Info, Goal, IsRawItem)
-Item = IsRawItem and Item or Item.Instance
-Info = Info or TweenInfo.new(Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction)
-local NewTween = {
-Tween = TweenService:Create(Item, Info, Goal),
-Info = Info,
-Goal = Goal,
-Item = Item
-}
-NewTween.Tween:Play()
-setmetatable(NewTween, Tween)
-return NewTween
-end
-Tween.GetProperty = function(self, Item)
-Item = Item or self.Item
-if Item:IsA("Frame") then
-return { "BackgroundTransparency" }
-elseif Item:IsA("TextLabel") or Item:IsA("TextButton") then
-return { "TextTransparency", "BackgroundTransparency" }
-elseif Item:IsA("ImageLabel") or Item:IsA("ImageButton") then
-return { "BackgroundTransparency", "ImageTransparency" }
-elseif Item:IsA("ScrollingFrame") then
-return { "BackgroundTransparency", "ScrollBarImageTransparency" }
-elseif Item:IsA("TextBox") then
-return { "TextTransparency", "BackgroundTransparency" }
-elseif Item:IsA("UIStroke") then
-return { "Transparency" }
-end
-end
-Tween.FadeItem = function(self, Item, Property, Visibility, Speed)
-local Item = Item or self.Item
-local OldTransparency = Item[Property]
-Item[Property] = Visibility and 1 or OldTransparency
-local NewTween = Tween:Create(Item, TweenInfo.new(Speed or Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction), {
-[Property] = Visibility and OldTransparency or 1
-}, true)
-Library:Connect(NewTween.Tween.Completed, function()
-if not Visibility then
-task.wait()
-Item[Property] = OldTransparency
-end
-end)
-return NewTween
-end
-Tween.Get = function(self)
-if not self.Tween then
-return
-end
-return self.Tween, self.Info, self.Goal
-end
-Tween.Pause = function(self)
-if not self.Tween then
-return
-end
-self.Tween:Pause()
-end
-Tween.Play = function(self)
-if not self.Tween th
+local MathFloor = m

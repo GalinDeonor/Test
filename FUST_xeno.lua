@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.84 DELTA+XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.85 XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,33 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.85 — ДВЕ ВЕТКИ + ФИКС РЕСПАВНА + DROP DELTA (заказ: «раздели
+    чит на две ветки, выбор при запуске. Первая основная (тест), вторая
+    стабильная — только ESP + NPC ESP + полная вкладка аимбота. При смерти
+    с читом после респавна не можешь ходить. На дельту забиваем, ксено теперь»):
+    • ВЕТКИ (выбор при запуске): диалог с двумя кнопками — «ОСНОВНАЯ (тест)»
+      и «СТАБИЛЬНАЯ». Тестовая = все функции как были. Стабильная = только
+      ESP (полный), ESP ботов, полная вкладка Аимбота (прицел, отдача,
+      авто-стрельба, злой аим, хитбокс). Всё остальное (сайлент, пули,
+      фрикам, радар, трассеры, лут, World ESP, Resource ESP, Hits, InvHUD,
+      LAY, Self ESP, Weapon Chams, X-Ray, FOV, Anti-AFK) — ИСКЛЮЧЕНО:
+      секции создаются как FUST_DUMMY (no-op), UI не появляется, Enabled
+      остаётся false. Хук hookmetamethod НЕ ставится. FreeCam pcall — ранний
+      return. Три uiStep (Фрикам/Чамсы мебели/World ESP) — ранний return.
+    • E-29 ФИКС РЕСПАВНА: CharacterAdded listener принудительно чистит
+      FreeCam-состояние (controls:Enable, TouchGui.Enabled=true, Backpack
+      core GUI on, MouseBehavior=Default, CameraType=Custom) при каждом
+      респавне. Причина: если фрикам был активен при смерти — controls
+      оставался Disable, CAS-бинд FUSTFreecamKeySink (приоритет 2M) ловил
+      W/A/S/D/Space/Ctrl + PlayerActions → после респавна новый персонаж
+      НЕ мог ходить. Теперь чистится автоматически (даже в тестовой ветке).
+      В стабильной ветке — фрикам вообще нет, хука нет → баг не возникает.
+    • DROP DELTA: «на дельту забивай хуй, мы играем на ксено теперь».
+      Версионная строка: DELTA+XENO → XENO. Код по-прежнему кросс-платформенный
+      (SafeDrawing, no-bitshift, no-task.wait-in-render) — но тестируем только на Xeno.
+    • Анти-чит-статус: E-19 чисто; в стабильной ветке НЕТ hookmetamethod
+      (самый детектимый метод) — только ESP Drawing + hitbox + camera lerp.
 
     НОВОЕ В 0.84 — МИКРО-HUD DRAG + РАДАР ПО КОМАНДАМ (заказ: «микро хад,
     он двигаеться только вверх вниз а не свободно исправь это, радар
@@ -1369,7 +1396,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.84 DELTA+XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.85 XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1417,7 +1444,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.84"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.85"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1648,6 +1675,109 @@ end
 getgenv().FUST_ASCleanup = nil
 local FUST_SESSION = {}
 getgenv().FUST_SESSION = FUST_SESSION
+
+-- 0.85: ВЕТКИ — выбор при запуске (ТЕСТ = все функции / СТАБИЛЬНАЯ = ESP + NPC + Аимбот).
+-- FUST_STABLE = true → стабильная ветка; false → тестовая (по умолчанию).
+-- Диалог показывает две кнопки, ждёт выбора, потом продолжает загрузку.
+local FUST_STABLE = false
+do
+local selOK = false
+pcall(function()
+local selGui = Instance.new("ScreenGui")
+selGui.Name = "FUSTBranchSelect"
+selGui.ResetOnSpawn = false
+selGui.DisplayOrder = 99999
+selGui.IgnoreGuiInset = true
+local selParent = (gethui and gethui()) or game:GetService("CoreGui")
+pcall(function() selGui.Parent = selParent end)
+if not selGui.Parent then
+selGui.Parent = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
+end
+local bg = Instance.new("Frame")
+bg.Size = UDim2.new(0, 380, 0, 230)
+bg.Position = UDim2.new(0.5, -190, 0.5, -115)
+bg.BackgroundColor3 = Color3.fromRGB(20, 12, 12)
+bg.BorderSizePixel = 0
+bg.Parent = selGui
+local bc = Instance.new("UICorner")
+bc.CornerRadius = UDim.new(0, 14)
+bc.Parent = bg
+local bs = Instance.new("UIStroke")
+bs.Color = Color3.fromRGB(255, 60, 60)
+bs.Thickness = 2
+bs.Transparency = 0.2
+bs.Parent = bg
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -20, 0, 32)
+title.Position = UDim2.new(0, 10, 0, 12)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 17
+title.TextColor3 = Color3.fromRGB(255, 100, 100)
+title.Text = "ПЬЯНЫЙ ПЕТУХ — выбор ветки"
+title.Parent = bg
+local testBtn = Instance.new("TextButton")
+testBtn.Size = UDim2.new(0.9, 0, 0, 56)
+testBtn.Position = UDim2.new(0.05, 0, 0, 54)
+testBtn.Text = "ОСНОВНАЯ (тест)\nвсе функции — ESP, аим, сайлент, пули, фрикам, радар..."
+testBtn.Font = Enum.Font.GothamBold
+testBtn.TextSize = 12
+testBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
+testBtn.BackgroundColor3 = Color3.fromRGB(70, 22, 22)
+testBtn.BorderSizePixel = 0
+testBtn.Parent = bg
+local tc = Instance.new("UICorner")
+tc.CornerRadius = UDim.new(0, 10)
+tc.Parent = testBtn
+local stableBtn = Instance.new("TextButton")
+stableBtn.Size = UDim2.new(0.9, 0, 0, 56)
+stableBtn.Position = UDim2.new(0.05, 0, 0, 120)
+stableBtn.Text = "СТАБИЛЬНАЯ\nтолько ESP + боты + полная вкладка аимбота"
+stableBtn.Font = Enum.Font.GothamBold
+stableBtn.TextSize = 12
+stableBtn.TextColor3 = Color3.fromRGB(220, 255, 220)
+stableBtn.BackgroundColor3 = Color3.fromRGB(22, 60, 36)
+stableBtn.BorderSizePixel = 0
+stableBtn.Parent = bg
+local sc = Instance.new("UICorner")
+sc.CornerRadius = UDim.new(0, 10)
+sc.Parent = stableBtn
+local hint = Instance.new("TextLabel")
+hint.Size = UDim2.new(1, -20, 0, 30)
+hint.Position = UDim2.new(0, 10, 0, 188)
+hint.BackgroundTransparency = 1
+hint.Font = Enum.Font.Gotham
+hint.TextSize = 10
+hint.TextColor3 = Color3.fromRGB(180, 170, 170)
+hint.TextWrapped = true
+hint.Text = "Стабильная без хуков и фрикама — для новой игры (нет бага с ходьбой после респавна)."
+hint.TextXAlignment = Enum.TextXAlignment.Left
+hint.Parent = bg
+local selDone = Instance.new("BindableEvent")
+testBtn.MouseButton1Click:Connect(function()
+FUST_STABLE = false
+selDone:Fire()
+end)
+stableBtn.MouseButton1Click:Connect(function()
+FUST_STABLE = true
+selDone:Fire()
+end)
+selDone.Event:Wait()
+selGui:Destroy()
+selOK = true
+end)
+if not selOK then
+FUST_STABLE = false -- фолбэк: если диалог упал — тестовая ветка
+end
+end
+getgenv().FUST_STABLE = FUST_STABLE
+print("[FUST] Ветка: " .. (FUST_STABLE and "СТАБИЛЬНАЯ (ESP+NPC+Аимбот)" or "ОСНОВНАЯ/тест (все функции)"))
+
+-- 0.85: FUST_DUMMY — no-op section для исключённых фич в стабильной ветке.
+-- Любой вызов метода возвращает сам dummy (chainable, ничего не делает).
+-- UIRegistry.SomeFlag = FUST_DUMMY → потом Set/Get/etc не падают.
+local FUST_DUMMY = setmetatable({}, {__index = function() return function() return FUST_DUMMY end end})
+
 pcall(function()
 for _, plr in ipairs(Players:GetPlayers()) do
 local c = plr.Character
@@ -1693,7 +1823,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.84 DELTA+XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.85 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -6409,6 +6539,7 @@ fcSpeedStep = function() end
 fcSetSpeed = function() end
 fcSetPanelVisible = function() end
 local fcOK, fcErr = pcall(function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — фрикам отключён
 local FC_TS = game:GetService("TweenService")
 local FC_CAS = game:GetService("ContextActionService")
 local FC_SGui = game:GetService("StarterGui")
@@ -7514,6 +7645,59 @@ end)
 if not fcOK then
 warn("[FUST] ФРИКАМ: ошибка движка — фрикам не работает, скрин в чат: " .. tostring(fcErr))
 end
+
+-- 0.85 E-29: ФИКС «НЕ МОЖЕШЬ ХОДИТЬ ПОСЛЕ РЕСПАВНА» в новой игре.
+-- Причина: если фрикам был активирован (controls:Disable + CAS binding
+-- FUSTFreecamKeySink + TouchGui.Enabled=false + Backpack core GUI off),
+-- а игрок УМЕР до выключения фрикама — состояние «замёржло»: controls
+-- отключён, CAS-бинд ловит все movement-клавиши (Sink), TouchGui выкл.
+-- После респавна новый персонаж НЕ может ходить.
+-- Фикс: CharacterAdded listener принудительно чистит FreeCam-состояние
+-- и восстанавливает controls/TouchGui/Backpack — независимо от того,
+-- был ли фрикам активен (безопасно: pcall на каждый вызов).
+pcall(function()
+local function fustCleanupOnRespawn()
+-- 1. Если фрикам активен — выключаем (снимает CAS binding, renderConnection)
+if fcActive then
+pcall(function() fcSetEnabledInner(false) end)
+end
+-- 2. Восстанавливаем controls (даже если фрикам не был активен — безопасно)
+if controls then
+pcall(function() controls:Enable() end)
+end
+-- 3. Восстанавливаем TouchGui (мобильный джойстик)
+pcall(function()
+local touchGui = LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
+if touchGui then touchGui.Enabled = true end
+end)
+-- 4. Восстанавливаем Backpack core GUI
+pcall(function()
+game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+end)
+-- 5. Восстанавливаем MouseBehavior на ПК (если фрикам поставил LockCenter)
+pcall(function()
+if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
+UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+end
+end)
+-- 6. Восстанавливаем CameraType (если фрикам оставил Scriptable)
+pcall(function()
+local cam = Workspace.CurrentCamera
+if cam and cam.CameraType == Enum.CameraType.Scriptable then
+cam.CameraType = Enum.CameraType.Custom
+end
+end)
+end
+-- Слушаем КАЖДЫЙ респавн (новый персонаж)
+LocalPlayer.CharacterAdded:Connect(function()
+task.delay(0.1, fustCleanupOnRespawn) -- лёгкая задержка: пусть персонаж инициализируется
+end)
+-- Также чистим сразу для текущего персонажа (на случай если скрипт запущен после смерти)
+if LocalPlayer.Character then
+task.delay(0.1, fustCleanupOnRespawn)
+end
+journal("0.85 E-29: CharacterAdded cleanup listener установлен (фикс ходьбы после респавна)")
+end)
 -- ─── 0.81 FORWARD-DECLARATIONS (фикс краша «ColorLooking») ──────────────────
 -- В 0.80 (и ранее — в 0.60 на скрине пользователя) был БАГ E-21: конфиг-
 -- таблицы LAY/SE/WC/TR/RD/OSA/CH объявлялись ПОСЛЕ построения UI.
@@ -7563,7 +7747,7 @@ AimPage = Window:Page({ Name = "Аимбот", Icon = ICON_COMBAT })
 AimSection = AimPage:Section({ Name = "Аимбот", Tab = "Аимбот", Side = 1 })
 ScreenSection = AimPage:Section({ Name = "Экран", Tab = "Экран", Side = 1 })
 CrosshairSection = AimPage:Section({ Name = "Прицел", Tab = "Прицел", Side = 1 })
-BulletsSection = AimPage:Section({ Name = "Пули", Tab = "Пули", Side = 1 }) -- 0.54: настройки в левой колонке
+BulletsSection = (not FUST_STABLE) and AimPage:Section({ Name = "Пули", Tab = "Пули", Side = 1 }) or FUST_DUMMY -- 0.54: настройки в левой колонке
 HitboxSection = AimPage:Section({ Name = "Хитбокс", Tab = "Аимбот", Side = 2 })
 TargetSection = AimPage:Section({ Name = "Цель", Tab = "Аимбот", Side = 2 })
 end)
@@ -7571,15 +7755,16 @@ uiStep("Страницы ESP/Визуалы/Лут", function()
 Window:Group("Визуал")
 EspPage = Window:Page({ Name = "ESP", Icon = ICON_VISUALS })
 EspSection = EspPage:Section({ Name = "ESP", Tab = "ESP", Side = 1 })
-LootSection = EspPage:Section({ Name = "Мешки с добычей", Tab = "Лут", Side = 1 })
+LootSection = (not FUST_STABLE) and EspPage:Section({ Name = "Мешки с добычей", Tab = "Лут", Side = 1 }) or FUST_DUMMY
 -- 0.54: «Визуалы» — теперь ОТДЕЛЬНАЯ СТРАНИЦА чита (была подвкладкой ESP)
 VisPage = Window:Page({ Name = "Визуалы", Icon = ICON_VISUALS })
-VisFilterSection = VisPage:Section({ Name = "Фильтры", Tab = "Визуалы", Side = 1 })
-WorldSection = VisPage:Section({ Name = "Мир и освещение", Tab = "Визуалы", Side = 1 })
+VisFilterSection = (not FUST_STABLE) and VisPage:Section({ Name = "Фильтры", Tab = "Визуалы", Side = 1 }) or FUST_DUMMY
+WorldSection = (not FUST_STABLE) and VisPage:Section({ Name = "Мир и освещение", Tab = "Визуалы", Side = 1 }) or FUST_DUMMY
 -- 0.54: ВАЙТЛИСТ переехал с Main на страницу «Визуалы»
 MiscSection = VisPage:Section({ Name = "Вайтлист", Tab = "Визуалы", Side = 2 })
 end)
 uiStep("Вкладка Фрикам", function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет вкладки фрикам
 Window:Group("Камера")
 FreeCamPage = Window:Page({ Name = "Фрикам", Icon = ICON_VISUALS })
 FreeCamSection = FreeCamPage:Section({ Name = "Свободная камера", Tab = "Фрикам", Side = 1 })
@@ -8870,7 +9055,7 @@ end
 })
 EspSection:Label("Видимость смотрит ТЕЛО (хитбоксы игнор). Жёлтый = тело за стеной, но хитбокс торчит. Серый + «СТЕНА» = не подстрелить.")
 -- 0.67: РАДАР + СТРЕЛКИ ЗА ЭКРАНОМ — новая вкладка «Радар» на странице ESP
-RadarSection = EspPage:Section({ Name = "Радар", Tab = "Радар", Side = 1 })
+RadarSection = (not FUST_STABLE) and EspPage:Section({ Name = "Радар", Tab = "Радар", Side = 1 }) or FUST_DUMMY
 UIRegistry.RadarEnabled = RadarSection:Toggle({
 Name = "Радар",
 Flag = "RadarEnabled",
@@ -9104,7 +9289,7 @@ RD.ColorBorder = c
 radarApplyStyle()
 end
 })
-OsaSection = EspPage:Section({ Name = "Стрелки за экраном", Tab = "Радар", Side = 2 })
+OsaSection = (not FUST_STABLE) and EspPage:Section({ Name = "Стрелки за экраном", Tab = "Радар", Side = 2 }) or FUST_DUMMY
 UIRegistry.OsaEnabled = OsaSection:Toggle({
 Name = "Стрелки за экраном (игроки)",
 Flag = "OsaEnabled",
@@ -9150,7 +9335,7 @@ end
 -- 0.70 PROMPT-6/10/11/14: НОВАЯ вкладка «Доп. визуалы» — функции из ТЗ,
 -- которых не было в 0.67: Трассеры игроков, Looking At You, Self ESP,
 -- Resource ESP. Реализации ниже (блок FUST_Extra, ищи «0.70 EXTRA»).
-TracersSection = EspPage:Section({ Name = "Трассеры игроков", Tab = "Доп. визуалы", Side = 1 })
+TracersSection = (not FUST_STABLE) and EspPage:Section({ Name = "Трассеры игроков", Tab = "Доп. визуалы", Side = 1 }) or FUST_DUMMY
 UIRegistry.TracersEnabled = TracersSection:Toggle({
 Name = "Трассеры до игроков (линии)",
 Flag = "TracersEnabled",
@@ -9235,7 +9420,7 @@ Callback = function(v) TR.Range = v end
 })
 TracersSection:Label("Линии рисуются только до игроков ВНУТРИ экрана — кто за экраном, у того стрелки за экраном (вкладка «Радар»).")
 
-LaySection = EspPage:Section({ Name = "Looking At You", Tab = "Доп. визуалы", Side = 1 })
+LaySection = (not FUST_STABLE) and EspPage:Section({ Name = "Looking At You", Tab = "Доп. визуалы", Side = 1 }) or FUST_DUMMY
 UIRegistry.LayEnabled = LaySection:Toggle({
 Name = "Looking At You (кто смотрит на тебя)",
 Flag = "LayEnabled",
@@ -9297,7 +9482,7 @@ Default = LAY.ColorNot,
 Callback = function(c) LAY.ColorNot = c end
 })
 
-SelfEspSection = EspPage:Section({ Name = "Self ESP (на себе)", Tab = "Доп. визуалы", Side = 2 })
+SelfEspSection = (not FUST_STABLE) and EspPage:Section({ Name = "Self ESP (на себе)", Tab = "Доп. визуалы", Side = 2 }) or FUST_DUMMY
 UIRegistry.SelfEspEnabled = SelfEspSection:Toggle({
 Name = "Self ESP (бокс/ник/ХП/трассер/чамс/скелет на себе)",
 Flag = "SelfEspEnabled",
@@ -9439,7 +9624,7 @@ RES_CAT_RU = {
 Stone = "Камень", Metal = "Металл", Sulfur = "Сера",
 Trees = "Дерево", Cactus = "Кактус", Corpses = "Труп",
 }
-ResourceSection = EspPage:Section({ Name = "Resource ESP (ресурсы)", Tab = "Доп. визуалы", Side = 2 })
+ResourceSection = (not FUST_STABLE) and EspPage:Section({ Name = "Resource ESP (ресурсы)", Tab = "Доп. визуалы", Side = 2 }) or FUST_DUMMY
 UIRegistry.ResEnabled = ResourceSection:Toggle({
 Name = "Resource ESP (камень/металл/сера/деревья)",
 Flag = "ResEnabled",
@@ -9557,7 +9742,7 @@ ResourceSection:Label("Ресурсы ищутся по ИМЕНИ объект�
 -- за стеной то хитбоксы вырубались, это можно как и вкл так и выкл»).
 -- Highlight на Tool у видимых игроков (свой/чужой — два независимых
 -- тумблера). Чамс — клиентский инстанс, в игру ничего не летит (E-19 чисто).
-WeaponChamsSection = EspPage:Section({ Name = "Chams на оружии (Tool)", Tab = "Доп. визуалы", Side = 2 })
+WeaponChamsSection = (not FUST_STABLE) and EspPage:Section({ Name = "Chams на оружии (Tool)", Tab = "Доп. визуалы", Side = 2 }) or FUST_DUMMY
 UIRegistry.WCSelf = WeaponChamsSection:Toggle({
 Name = "Чамс на своём оружии",
 Flag = "WCSelf",
@@ -10375,7 +10560,7 @@ journal("ДИАГНОСТИКА РЮКЗАКОВ ВКЛ")
 end
 end
 })
-LootCSection = EspPage:Section({ Name = "Лут (бочки и ящики)", Tab = "Лут", Side = 2 })
+LootCSection = (not FUST_STABLE) and EspPage:Section({ Name = "Лут (бочки и ящики)", Tab = "Лут", Side = 2 }) or FUST_DUMMY
 UIRegistry.LootCEnabled = LootCSection:Toggle({
 Name = "ESP лута",
 Flag = "LootCEnabled",
@@ -10454,6 +10639,7 @@ LootCSection:Label("Чамсы — это пул из 12 Highlight'ов: под�
 -- подсвечиваются ближайшие. Скан БЕЗ E-15: один раз при включении чанками
 -- + новые объекты через DescendantAdded и теги CollectionService.
 uiStep("Чамсы мебели", function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет чамсов мебели
 FurnitureChams = { Enabled = false, Color = Color3.fromRGB(100, 200, 255), Transparency = 0.4 }
 FURNITURE_PATTERNS = {
 "шкаф", "стеллаж", "ящик", "сундук", "контейнер", "локер", "locker",
@@ -10699,7 +10885,8 @@ end)
 -- /ЧАМСЫ МЕБЕЛИ ==============================================================
 -- ===== 0.73 WORLD ESP (ТЗ 5) — новая вкладка «World ESP» ===================
 uiStep("World ESP (ТЗ 5)", function()
-WespSection = EspPage:Section({ Name = "World ESP (предметы мира)", Tab = "World ESP", Side = 1 })
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет World ESP
+WespSection = (not FUST_STABLE) and EspPage:Section({ Name = "World ESP (предметы мира)", Tab = "World ESP", Side = 1 }) or FUST_DUMMY
 UIRegistry.WESPEnabled = WespSection:Toggle({
 Name = "World ESP",
 Flag = "WESPEnabled",
@@ -10842,7 +11029,7 @@ Default = WESP_COLORS.Sleeping,
 Callback = function(c) WESP_COLORS.Sleeping = c end
 })
 WespSection:Label("Предметы ищутся по ИМЕНИ и тексту ProximityPrompt (hemp/barrel/crate/sleeping bag/труп и т.п.). Игра зовёт их иначе — напиши имя с карты, добавлю ключ.")
-WespHelpSection = EspPage:Section({ Name = "World ESP: справка", Tab = "World ESP", Side = 2 })
+WespHelpSection = (not FUST_STABLE) and EspPage:Section({ Name = "World ESP: справка", Tab = "World ESP", Side = 2 }) or FUST_DUMMY
 WespHelpSection:Label("Анти-дубль: объекты старых разделов («Мешки с добычей», «Лут бочки/ящики», Resource ESP) второй раз НЕ рисуются.")
 WespHelpSection:Label("Производительность: скан — фоновый цикл чанками по 300 объектов с паузами (раз в 8 сек и только при включённом тумблере); в кадре только отрисовка.")
 WespHelpSection:Label("Подпись: «Категория · имя · дистанция» — имя и дистанцию можно выключить тумблерами, размер текста слайдером.")
@@ -12603,7 +12790,7 @@ end
 local ServSec = nil
 pcall(function()
 if MainPage and MainPage.Section then
-ServSec = MainPage:Section({ Name = "Сервис", Tab = "Функции", Side = 1 })
+ServSec = (not FUST_STABLE) and MainPage:Section({ Name = "Сервис", Tab = "Функции", Side = 1 }) or FUST_DUMMY
 end
 end)
 if ServSec then
@@ -12619,9 +12806,12 @@ end
 })
 
 end
+-- 0.85: анти-АФК только в тестовой ветке (стабильная — без лишних сервисов)
+if not FUST_STABLE then
 AntiAFK.Enabled = true
 antiAfkSet(true)
 journal("АНТИ-АФК ВКЛ (по умолчанию, тумблер — Main -> Функции -> Сервис)")
+end
 
 -- 0.64: ======== HUD ИНВЕНТАРЯ ЦЕЛИ (из VOMAGLA) ========
 -- Пока аимбот держит игрока, справа по центру показывается панель с его
@@ -13779,7 +13969,7 @@ hitsOnDamaged(plr, victimChar, amount, nil)
 end)
 end)
 end)
-HitsSection = AimPage:Section({ Name = "Хиты", Tab = "Хиты", Side = 1 })
+HitsSection = (not FUST_STABLE) and AimPage:Section({ Name = "Хиты", Tab = "Хиты", Side = 1 }) or FUST_DUMMY
 UIRegistry.HitsHM = HitsSection:Toggle({
 Name = "Хитмаркер (крест при попадании)",
 Flag = "HitsHM",
@@ -14727,7 +14917,7 @@ end
 -- луч/ремоут). Движок VOMAGLA: FireServer (патч координат) + Raycast
 -- (редирект луча). Анти-чит-обход — вторая секция (GunOnly/джиттер/
 -- хитчанс/checkcaller/SA_GUARD).
-SilentSection = AimPage:Section({ Name = "Сайлент-аим", Tab = "Сайлент", Side = 1 })
+SilentSection = (not FUST_STABLE) and AimPage:Section({ Name = "Сайлент-аим", Tab = "Сайлент", Side = 1 }) or FUST_DUMMY
 UIRegistry.SAEnabled = SilentSection:Toggle({
 Name = "Сайлент-аим",
 Flag = "SAEnabled",
@@ -14838,7 +15028,7 @@ SA.Manipulation = state
 journal("САЙЛЕНТ: МАНИПУЛЯЦИЯ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-SilentAdvSection = AimPage:Section({ Name = "Сайлент: обход анти-чита", Tab = "Сайлент", Side = 2 })
+SilentAdvSection = (not FUST_STABLE) and AimPage:Section({ Name = "Сайлент: обход анти-чита", Tab = "Сайлент", Side = 2 }) or FUST_DUMMY
 SilentAdvSection:Label("ПАЛЕВО-МЕТР: идеально-центровые попадания 100% выстрелов подряд = статистический флаг для хорошего анти-чита. Ниже — то, что делает редирект «человечным».")
 UIRegistry.SAJitter = SilentAdvSection:Slider({
 Name = "Дрожание точки (стадов)",
@@ -21801,6 +21991,10 @@ btDestroyAll()
 end
 end
 FUST_BulletsSet = setBulletsEnabled
+-- 0.85: в стабильной ветке хук НЕ ставим — нет пуль/сайлента, нет необходимости.
+-- Это также фиксит баг «не можешь ходить после респавна» в новой игре:
+-- некоторые игры конфликтуют с hookmetamethod даже с ранним выходом.
+if not FUST_STABLE then
 do
 local hookOK = (type(hookmetamethod) == "function")
 and (type(getnamecallmethod) == "function")
@@ -21907,6 +22101,7 @@ else
 warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры пуль недоступны")
 end
 end
+end -- 0.85: close `if not FUST_STABLE then`
 
 -- ===== 0.72 СЕЙФ-ЗОНА (перенос из VOMAGLA по заказу: «если тип в сейве —
 -- отображать»). Ничего не пишет в игру: только чтение атрибутов/позиций.
@@ -23810,7 +24005,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.84 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.85 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

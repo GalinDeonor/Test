@@ -1,4 +1,94 @@
-feZoneFilter = state
+ AntiRecoil.Enabled or AntiShake.Enabled then
+local myChar = LocalPlayer.Character
+FUST_BindFireTool(myChar and myChar:FindFirstChildOfClass("Tool"))
+else
+FUST_BindFireTool(nil)
+end
+AR_DriftPass()
+AS_Pass()
+if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
+return
+end
+if os.clock() < AR_AimBusyUntil then
+return
+end
+if os.clock() >= FUST_FireUntil + 0.5 then
+return
+end
+local camera = Workspace.CurrentCamera
+if not (camera and AR_SnapCF) then
+return
+end
+pcall(function()
+local cur = camera.CFrame
+local dPos = (cur.Position - AR_SnapCF.Position).Magnitude
+local dUp = cur.LookVector.Y - AR_SnapCF.LookVector.Y
+if dPos < 1 and dUp > math.rad(AntiRecoil.Threshold) then
+camera.CFrame = CFrame.new(cur.Position) * AR_SnapCF.Rotation
+end
+end)
+end)
+AIM_PART_LABELS = {
+["Голова"] = "Head",
+["Тело"] = "Torso",
+["Ноги"] = "Legs",
+["Ближняя"] = "Closest",
+["Рандом"] = "Random",
+["Root (центр)"] = "Root", -- 0.80 ТЗ 3: root как отдельная аим-партия
+}
+AIM_PART_TO_LABEL = {
+Head = "Голова",
+Torso = "Тело",
+Legs = "Ноги",
+Closest = "Ближняя",
+Random = "Рандом",
+Root = "Root (центр)", -- 0.80 ТЗ 3
+}
+UIRegistry.AimPart = TargetSection:Dropdown({
+Name = "Аим парт",
+Items = { "Голова", "Тело", "Ноги", "Ближняя", "Рандом", "Root (центр)" },
+Default = "Голова",
+Flag = "AimPart",
+Info = "Куда целиться: ГОЛОВА, ТЕЛО, НОГИ, БЛИЖНЯЯ (самая близкая к тебе часть тела), РАНДОМ (перемешивает — палевнее меньше) или ROOT (ЦЕНТР — HumanoidRootPart, самая стабильная точка, 0.80).",
+Multi = false,
+Callback = function(label)
+Aim.Part = AIM_PART_LABELS[label] or "Head"
+journal("АИМ ПАРТ " .. tostring(Aim.Part))
+end
+})
+UIRegistry.AimPriority = TargetSection:Dropdown({
+Name = "Приоритет",
+Items = { "Прицел", "Дистанция", "Меньше HP" },
+Default = "Прицел",
+Flag = "AimPriority",
+Info = "Приоритет выбора цели: ближе к прицелу (Прицел), ближе по дистанции (Дистанция) или первым бьёт самого слабого (Меньше HP).",
+Multi = false,
+Callback = function(value)
+Aim.Priority = value
+journal("ПРИОРИТЕТ " .. tostring(value))
+end
+})
+-- ===== 0.80 ТЗ 3: ХВОСТЫ АИМБОТА =====
+UIRegistry.AimKeepTarget = TargetSection:Toggle({
+Name = "Удерживать цель вне FOV",
+Flag = "AimKeepTarget",
+Info = "ТЗ: KeepTarget — цель не отпускается, когда выходит за FOV-круг: аим держит её, пока жива, в дистанции и не за стеной (как в VOMAGLA).",
+Default = false,
+Callback = function(state)
+Aim.KeepTarget = state
+if not state then
+AIM_KeepModel = nil
+end
+journal("АИМ: УДЕРЖАНИЕ ЦЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.AimSafeZone = TargetSection:Toggle({
+Name = "Не аимить в сейф-зоне",
+Flag = "AimSafeZone",
+Info = "ТЗ: Safe-zone аим фильтр — игроки в сейф-зоне (детектор 0.72: атрибуты + зоны SafeZones/BuildingBlocked) не берутся в цель.",
+Default = false,
+Callback = function(state)
+Aim.SafeZoneFilter = state
 journal("АИМ: СЕЙФ-ЗОНА ФИЛЬТР " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
@@ -88,7 +178,7 @@ end
 -- луч/ремоут). Движок VOMAGLA: FireServer (патч координат) + Raycast
 -- (редирект луча). Анти-чит-обход — вторая секция (GunOnly/джиттер/
 -- хитчанс/checkcaller/SA_GUARD).
-SilentSection = AimPage:Section({ Name = "Сайлент-аим", Tab = "Сайлент", Side = 1 })
+SilentSection = (not FUST_STABLE) and AimPage:Section({ Name = "Сайлент-аим", Tab = "Сайлент", Side = 1 }) or FUST_DUMMY
 UIRegistry.SAEnabled = SilentSection:Toggle({
 Name = "Сайлент-аим",
 Flag = "SAEnabled",
@@ -199,7 +289,7 @@ SA.Manipulation = state
 journal("САЙЛЕНТ: МАНИПУЛЯЦИЯ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-SilentAdvSection = AimPage:Section({ Name = "Сайлент: обход анти-чита", Tab = "Сайлент", Side = 2 })
+SilentAdvSection = (not FUST_STABLE) and AimPage:Section({ Name = "Сайлент: обход анти-чита", Tab = "Сайлент", Side = 2 }) or FUST_DUMMY
 SilentAdvSection:Label("ПАЛЕВО-МЕТР: идеально-центровые попадания 100% выстрелов подряд = статистический флаг для хорошего анти-чита. Ниже — то, что делает редирект «человечным».")
 UIRegistry.SAJitter = SilentAdvSection:Slider({
 Name = "Дрожание точки (стадов)",
@@ -4919,50 +5009,4 @@ end
 end)
 end)
 end)
--- ЕДИНЫЙ ЦИКЛ 0.70 EXTRA: RenderStepped без task.wait, гвард сессии,
--- лайт-троттл на LAY (4 Гц). 0.71: скан ресурсов ВЫНЕСЕН в фоновый
--- resScanLoop (L-03) — в кадре только лёгкая отрисовка.
-extraConn = Library:Connect(RunService.RenderStepped, function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-if extraConn then
-pcall(function() extraConn:Disconnect() end)
-end
-return
-end
-pcall(trUpdate)
-pcall(layUpdate)
-pcall(seUpdate)
-pcall(resUpdate)
-pcall(wespUpdate) -- 0.73: World ESP (ТЗ 5) — только отрисовка, скан в фоне
-end)
-getgenv().FUST_ExtraCleanup = function()
-TR.Enabled = false
-LAY.Enabled = false
-SE.Enabled = false
-RES.Enabled = false
-WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
-WC.SelfEnabled = false -- 0.76: weapon chams self off
-WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
-if extraConn then
-pcall(function() extraConn:Disconnect() end)
-extraConn = nil
-end
-for i = 1, TR_POOL do
-local l = trPool[i]
-if l and l ~= false then
-pcall(function() l:Remove() end)
-end
-trPool[i] = nil
-end
-pcall(resClear)
-pcall(wespClear) -- 0.73: снять все подписи World ESP
--- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
-pcall(function()
-for _, obj in pairs(seDraw) do
-if type(obj) == "table" then
--- пул линий скелета
-for _, l in ipairs(obj) do
-pcall(function() l:Remove() end)
-end
-else
-pcall(function() obj:R
+-- ЕДИНЫЙ ЦИКЛ 0.70 EXTRA: RenderStepped без task.wait, гвар

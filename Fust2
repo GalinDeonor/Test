@@ -1,4 +1,205 @@
-en
+ath.floor
+local MathAbs = math.abs
+local MathSin = math.sin
+local TableInsert = table.insert
+local TableFind = table.find
+local TableRemove = table.remove
+local TableConcat = table.concat
+local TableClone = table.clone
+local TableUnpack = table.unpack
+local StringFormat = string.format
+local StringFind = string.find
+local StringGSub = string.gsub
+local StringLower = string.lower
+local StringLen = string.len
+local InstanceNew = Instance.new
+local RectNew = Rect.new
+Library = {
+Theme = { },
+MenuKeybind = tostring(Enum.KeyCode.RightControl),
+Flags = { },
+Tween = {
+Time = 0.28,
+Style = Enum.EasingStyle.Quint,
+Direction = Enum.EasingDirection.Out
+},
+FadeSpeed = 0.2,
+Folders = {
+Directory = "Petuh",
+Configs = "Petuh/Configs",
+Assets = "Petuh/Assets",
+},
+Pages = { },
+Sections = { },
+Connections = { },
+Threads = { },
+ThemeMap = { },
+ThemeItems = { },
+OpenFrames = { },
+SetFlags = { },
+UnnamedConnections = 0,
+UnnamedFlags = 0,
+Holder = nil,
+NotifHolder = nil,
+UnusedHolder = nil,
+Font = nil
+}
+Library.__index = Library
+Library.Sections.__index = Library.Sections
+Library.Pages.__index = Library.Pages
+local Keys = {
+["Unknown"] = "Unknown",
+["Backspace"] = "Back",
+["Tab"] = "Tab",
+["Clear"] = "Clear",
+["Return"] = "Return",
+["Pause"] = "Pause",
+["Escape"] = "Escape",
+["Space"] = "Space",
+["QuotedDouble"] = '"',
+["Hash"] = "#",
+["Dollar"] = "$",
+["Percent"] = "%",
+["Ampersand"] = "&",
+["Quote"] = "'",
+["LeftParenthesis"] = "(",
+["RightParenthesis"] = " )",
+["Asterisk"] = "*",
+["Plus"] = "+",
+["Comma"] = ",",
+["Minus"] = "-",
+["Period"] = ".",
+["Slash"] = "`",
+["Three"] = "3",
+["Seven"] = "7",
+["Eight"] = "8",
+["Colon"] = ":",
+["Semicolon"] = ";",
+["LessThan"] = "<",
+["GreaterThan"] = ">",
+["Question"] = "?",
+["Equals"] = "=",
+["At"] = "@",
+["LeftBracket"] = "LeftBracket",
+["RightBracket"] = "RightBracked",
+["BackSlash"] = "BackSlash",
+["Caret"] = "^",
+["Underscore"] = "_",
+["Backquote"] = "`",
+["LeftCurly"] = "{",
+["Pipe"] = "|",
+["RightCurly"] = "}",
+["Tilde"] = "~",
+["Delete"] = "Delete",
+["End"] = "End",
+["KeypadZero"] = "Keypad0",
+["KeypadOne"] = "Keypad1",
+["KeypadTwo"] = "Keypad2",
+["KeypadThree"] = "Keypad3",
+["KeypadFour"] = "Keypad4",
+["KeypadFive"] = "Keypad5",
+["KeypadSix"] = "Keypad6",
+["KeypadSeven"] = "Keypad7",
+["KeypadEight"] = "Keypad8",
+["KeypadNine"] = "Keypad9",
+["KeypadPeriod"] = "KeypadP",
+["KeypadDivide"] = "KeypadD",
+["KeypadMultiply"] = "KeypadM",
+["KeypadMinus"] = "KeypadM",
+["KeypadPlus"] = "KeypadP",
+["KeypadEnter"] = "KeypadE",
+["KeypadEquals"] = "KeypadE",
+["Insert"] = "Insert",
+["Home"] = "Home",
+["PageUp"] = "PageUp",
+["PageDown"] = "PageDown",
+["RightShift"] = "RightShift",
+["LeftShift"] = "LeftShift",
+["RightControl"] = "RightControl",
+["LeftControl"] = "LeftControl",
+["LeftAlt"] = "LeftAlt",
+["RightAlt"] = "RightAlt"
+}
+local Themes = {
+["Preset"] = {
+["Background"] = FromRGB(9, 9, 12),
+["Outline"] = FromRGB(34, 34, 43),
+["Inline"] = FromRGB(20, 20, 26),
+["Accent"] = FromRGB(139, 149, 246),
+["Text"] = FromRGB(235, 235, 242),
+["Element"] = FromRGB(29, 29, 37)
+}
+}
+Library.Theme = TableClone(Themes["Preset"])
+Library.MenuBgFrames = {} -- 0.60: фреймы фона окна чита
+Library.PanelFrames = {} -- 0.67: панельки секций (для прозрачности панелек)
+for Index, Value in Library.Folders do
+pcall(function()
+if not isfolder(Value) then
+makefolder(Value)
+end
+end)
+end
+local Tween = { } do
+Tween.__index = Tween
+Tween.Create = function(self, Item, Info, Goal, IsRawItem)
+Item = IsRawItem and Item or Item.Instance
+Info = Info or TweenInfo.new(Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction)
+local NewTween = {
+Tween = TweenService:Create(Item, Info, Goal),
+Info = Info,
+Goal = Goal,
+Item = Item
+}
+NewTween.Tween:Play()
+setmetatable(NewTween, Tween)
+return NewTween
+end
+Tween.GetProperty = function(self, Item)
+Item = Item or self.Item
+if Item:IsA("Frame") then
+return { "BackgroundTransparency" }
+elseif Item:IsA("TextLabel") or Item:IsA("TextButton") then
+return { "TextTransparency", "BackgroundTransparency" }
+elseif Item:IsA("ImageLabel") or Item:IsA("ImageButton") then
+return { "BackgroundTransparency", "ImageTransparency" }
+elseif Item:IsA("ScrollingFrame") then
+return { "BackgroundTransparency", "ScrollBarImageTransparency" }
+elseif Item:IsA("TextBox") then
+return { "TextTransparency", "BackgroundTransparency" }
+elseif Item:IsA("UIStroke") then
+return { "Transparency" }
+end
+end
+Tween.FadeItem = function(self, Item, Property, Visibility, Speed)
+local Item = Item or self.Item
+local OldTransparency = Item[Property]
+Item[Property] = Visibility and 1 or OldTransparency
+local NewTween = Tween:Create(Item, TweenInfo.new(Speed or Library.Tween.Time, Library.Tween.Style, Library.Tween.Direction), {
+[Property] = Visibility and OldTransparency or 1
+}, true)
+Library:Connect(NewTween.Tween.Completed, function()
+if not Visibility then
+task.wait()
+Item[Property] = OldTransparency
+end
+end)
+return NewTween
+end
+Tween.Get = function(self)
+if not self.Tween then
+return
+end
+return self.Tween, self.Info, self.Goal
+end
+Tween.Pause = function(self)
+if not self.Tween then
+return
+end
+self.Tween:Pause()
+end
+Tween.Play = function(self)
+if not self.Tween then
 return
 end
 self.Tween:Play()
@@ -4479,6 +4680,7 @@ fcSpeedStep = function() end
 fcSetSpeed = function() end
 fcSetPanelVisible = function() end
 local fcOK, fcErr = pcall(function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — фрикам отключён
 local FC_TS = game:GetService("TweenService")
 local FC_CAS = game:GetService("ContextActionService")
 local FC_SGui = game:GetService("StarterGui")
@@ -4773,85 +4975,4 @@ task.wait(0.06)
 end
 end)
 end)
-local function release()
-isHolding = false
-end
-button.MouseButton1Up:Connect(release)
-button.MouseLeave:Connect(release)
-end
-bindHoldStep(speedMinus, -speedStep)
-bindHoldStep(speedPlus, speedStep)
--- 0.55: ПАНЕЛЬ CAM = МЕНЮ ФРИКАМА. Состав (по приказу):
---   крестик «X» в ПРАВОМ ВЕРХНЕМ углу — скрыть меню;
---   FLY — вкл/выкл полёта (полёт больше НЕ на тапе по кнопке CAM!);
---   скорость −/+ (как была); SAVE POS — сохранить позицию;
---   TP CAM TO POS — телепорт КАМЕРЫ в сохранённую точку.
--- Кнопку «TELEPORT TO CAM» (телепорт ПЕРСОНАЖА к камере) УДАЛИЛИ.
-local titleLbl = Instance.new("TextLabel")
-titleLbl.Name = "Title"
-titleLbl.Size = UDim2.new(1, -70, 0, 22)
-titleLbl.Position = UDim2.new(0, 8, 0, 4)
-titleLbl.BackgroundTransparency = 1
-titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 13
-titleLbl.TextColor3 = Color3.fromRGB(255, 120, 120)
-titleLbl.Text = "ФРИКАМ"
-titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-titleLbl.Parent = hudInner
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "CloseBtn"
-closeBtn.Size = UDim2.new(0, 24, 0, 24)
-closeBtn.Position = UDim2.new(1, -30, 0, 4)
-closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
-closeBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
-closeBtn.AutoButtonColor = false
-closeBtn.Parent = hudInner
-applyLiquidGlass(closeBtn, 0.20, Color3.fromRGB(45, 12, 12), FC_RED)
-bindButtonBounce(closeBtn)
-local flyBtn = Instance.new("TextButton")
-flyBtn.Name = "FlyBtn"
-flyBtn.Size = UDim2.new(0.9, 0, 0, 28)
-flyBtn.Position = UDim2.new(0.05, 0, 0, 32)
-flyBtn.Text = "FLY: OFF"
-flyBtn.Font = Enum.Font.GothamBold
-flyBtn.TextSize = 13
-flyBtn.TextColor3 = Color3.fromRGB(245, 235, 235)
-flyBtn.AutoButtonColor = false
-flyBtn.Parent = hudInner
-applyLiquidGlass(flyBtn, 0.22, Color3.fromRGB(38, 14, 14))
-bindButtonBounce(flyBtn)
--- 0.59: МУЛЬТИ-ТОЧКИ — строка листания сохранённых точек: < имя (2/5) >
-local slotBar = Instance.new("Frame")
-slotBar.Name = "SlotBar"
-slotBar.Size = UDim2.new(0.9, 0, 0, 28)
-slotBar.Position = UDim2.new(0.05, 0, 0, 104)
-slotBar.BackgroundTransparency = 1
-slotBar.Parent = hudInner
-local slotPrevBtn = Instance.new("TextButton")
-slotPrevBtn.Name = "SlotPrev"
-slotPrevBtn.Size = UDim2.new(0, 30, 0, 28)
-slotPrevBtn.Position = UDim2.new(0, 0, 0, 0)
-slotPrevBtn.Text = "<"
-slotPrevBtn.Font = Enum.Font.GothamBold
-slotPrevBtn.TextSize = 15
-slotPrevBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
-slotPrevBtn.AutoButtonColor = false
-slotPrevBtn.Parent = slotBar
-applyLiquidGlass(slotPrevBtn, 0.22, Color3.fromRGB(50, 18, 18))
-bindButtonBounce(slotPrevBtn)
-local slotLbl = Instance.new("TextLabel")
-slotLbl.Name = "SlotLabel"
-slotLbl.Size = UDim2.new(1, -64, 1, 0)
-slotLbl.Position = UDim2.new(0, 34, 0, 0)
-slotLbl.BackgroundTransparency = 1
-slotLbl.Text = "ТОЧЕК: 0"
-slotLbl.Font = Enum.Font.GothamBold
-slotLbl.TextSize = 11
-slotLbl.TextColor3 = Color3.fromRGB(255, 235, 235)
-slotLbl.TextTruncate = Enum.TextTruncate.AtEnd
-slotLbl.Parent = slotBar
-local slotNextBtn = Instance.new("TextButton")
-slotNextBtn.Name = "SlotNext"
-slotNextBtn.Size = UDim2.ne
+local funct

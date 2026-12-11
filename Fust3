@@ -1,4 +1,85 @@
-w(0, 30, 0, 28)
+ion release()
+isHolding = false
+end
+button.MouseButton1Up:Connect(release)
+button.MouseLeave:Connect(release)
+end
+bindHoldStep(speedMinus, -speedStep)
+bindHoldStep(speedPlus, speedStep)
+-- 0.55: ПАНЕЛЬ CAM = МЕНЮ ФРИКАМА. Состав (по приказу):
+--   крестик «X» в ПРАВОМ ВЕРХНЕМ углу — скрыть меню;
+--   FLY — вкл/выкл полёта (полёт больше НЕ на тапе по кнопке CAM!);
+--   скорость −/+ (как была); SAVE POS — сохранить позицию;
+--   TP CAM TO POS — телепорт КАМЕРЫ в сохранённую точку.
+-- Кнопку «TELEPORT TO CAM» (телепорт ПЕРСОНАЖА к камере) УДАЛИЛИ.
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Name = "Title"
+titleLbl.Size = UDim2.new(1, -70, 0, 22)
+titleLbl.Position = UDim2.new(0, 8, 0, 4)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Font = Enum.Font.GothamBold
+titleLbl.TextSize = 13
+titleLbl.TextColor3 = Color3.fromRGB(255, 120, 120)
+titleLbl.Text = "ФРИКАМ"
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.Parent = hudInner
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseBtn"
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -30, 0, 4)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = hudInner
+applyLiquidGlass(closeBtn, 0.20, Color3.fromRGB(45, 12, 12), FC_RED)
+bindButtonBounce(closeBtn)
+local flyBtn = Instance.new("TextButton")
+flyBtn.Name = "FlyBtn"
+flyBtn.Size = UDim2.new(0.9, 0, 0, 28)
+flyBtn.Position = UDim2.new(0.05, 0, 0, 32)
+flyBtn.Text = "FLY: OFF"
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.TextSize = 13
+flyBtn.TextColor3 = Color3.fromRGB(245, 235, 235)
+flyBtn.AutoButtonColor = false
+flyBtn.Parent = hudInner
+applyLiquidGlass(flyBtn, 0.22, Color3.fromRGB(38, 14, 14))
+bindButtonBounce(flyBtn)
+-- 0.59: МУЛЬТИ-ТОЧКИ — строка листания сохранённых точек: < имя (2/5) >
+local slotBar = Instance.new("Frame")
+slotBar.Name = "SlotBar"
+slotBar.Size = UDim2.new(0.9, 0, 0, 28)
+slotBar.Position = UDim2.new(0.05, 0, 0, 104)
+slotBar.BackgroundTransparency = 1
+slotBar.Parent = hudInner
+local slotPrevBtn = Instance.new("TextButton")
+slotPrevBtn.Name = "SlotPrev"
+slotPrevBtn.Size = UDim2.new(0, 30, 0, 28)
+slotPrevBtn.Position = UDim2.new(0, 0, 0, 0)
+slotPrevBtn.Text = "<"
+slotPrevBtn.Font = Enum.Font.GothamBold
+slotPrevBtn.TextSize = 15
+slotPrevBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+slotPrevBtn.AutoButtonColor = false
+slotPrevBtn.Parent = slotBar
+applyLiquidGlass(slotPrevBtn, 0.22, Color3.fromRGB(50, 18, 18))
+bindButtonBounce(slotPrevBtn)
+local slotLbl = Instance.new("TextLabel")
+slotLbl.Name = "SlotLabel"
+slotLbl.Size = UDim2.new(1, -64, 1, 0)
+slotLbl.Position = UDim2.new(0, 34, 0, 0)
+slotLbl.BackgroundTransparency = 1
+slotLbl.Text = "ТОЧЕК: 0"
+slotLbl.Font = Enum.Font.GothamBold
+slotLbl.TextSize = 11
+slotLbl.TextColor3 = Color3.fromRGB(255, 235, 235)
+slotLbl.TextTruncate = Enum.TextTruncate.AtEnd
+slotLbl.Parent = slotBar
+local slotNextBtn = Instance.new("TextButton")
+slotNextBtn.Name = "SlotNext"
+slotNextBtn.Size = UDim2.new(0, 30, 0, 28)
 slotNextBtn.Position = UDim2.new(1, -30, 0, 0)
 slotNextBtn.Text = ">"
 slotNextBtn.Font = Enum.Font.GothamBold
@@ -728,6 +809,59 @@ end)
 if not fcOK then
 warn("[FUST] ФРИКАМ: ошибка движка — фрикам не работает, скрин в чат: " .. tostring(fcErr))
 end
+
+-- 0.85 E-29: ФИКС «НЕ МОЖЕШЬ ХОДИТЬ ПОСЛЕ РЕСПАВНА» в новой игре.
+-- Причина: если фрикам был активирован (controls:Disable + CAS binding
+-- FUSTFreecamKeySink + TouchGui.Enabled=false + Backpack core GUI off),
+-- а игрок УМЕР до выключения фрикама — состояние «замёржло»: controls
+-- отключён, CAS-бинд ловит все movement-клавиши (Sink), TouchGui выкл.
+-- После респавна новый персонаж НЕ может ходить.
+-- Фикс: CharacterAdded listener принудительно чистит FreeCam-состояние
+-- и восстанавливает controls/TouchGui/Backpack — независимо от того,
+-- был ли фрикам активен (безопасно: pcall на каждый вызов).
+pcall(function()
+local function fustCleanupOnRespawn()
+-- 1. Если фрикам активен — выключаем (снимает CAS binding, renderConnection)
+if fcActive then
+pcall(function() fcSetEnabledInner(false) end)
+end
+-- 2. Восстанавливаем controls (даже если фрикам не был активен — безопасно)
+if controls then
+pcall(function() controls:Enable() end)
+end
+-- 3. Восстанавливаем TouchGui (мобильный джойстик)
+pcall(function()
+local touchGui = LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
+if touchGui then touchGui.Enabled = true end
+end)
+-- 4. Восстанавливаем Backpack core GUI
+pcall(function()
+game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+end)
+-- 5. Восстанавливаем MouseBehavior на ПК (если фрикам поставил LockCenter)
+pcall(function()
+if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
+UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+end
+end)
+-- 6. Восстанавливаем CameraType (если фрикам оставил Scriptable)
+pcall(function()
+local cam = Workspace.CurrentCamera
+if cam and cam.CameraType == Enum.CameraType.Scriptable then
+cam.CameraType = Enum.CameraType.Custom
+end
+end)
+end
+-- Слушаем КАЖДЫЙ респавн (новый персонаж)
+LocalPlayer.CharacterAdded:Connect(function()
+task.delay(0.1, fustCleanupOnRespawn) -- лёгкая задержка: пусть персонаж инициализируется
+end)
+-- Также чистим сразу для текущего персонажа (на случай если скрипт запущен после смерти)
+if LocalPlayer.Character then
+task.delay(0.1, fustCleanupOnRespawn)
+end
+journal("0.85 E-29: CharacterAdded cleanup listener установлен (фикс ходьбы после респавна)")
+end)
 -- ─── 0.81 FORWARD-DECLARATIONS (фикс краша «ColorLooking») ──────────────────
 -- В 0.80 (и ранее — в 0.60 на скрине пользователя) был БАГ E-21: конфиг-
 -- таблицы LAY/SE/WC/TR/RD/OSA/CH объявлялись ПОСЛЕ построения UI.
@@ -777,7 +911,7 @@ AimPage = Window:Page({ Name = "Аимбот", Icon = ICON_COMBAT })
 AimSection = AimPage:Section({ Name = "Аимбот", Tab = "Аимбот", Side = 1 })
 ScreenSection = AimPage:Section({ Name = "Экран", Tab = "Экран", Side = 1 })
 CrosshairSection = AimPage:Section({ Name = "Прицел", Tab = "Прицел", Side = 1 })
-BulletsSection = AimPage:Section({ Name = "Пули", Tab = "Пули", Side = 1 }) -- 0.54: настройки в левой колонке
+BulletsSection = (not FUST_STABLE) and AimPage:Section({ Name = "Пули", Tab = "Пули", Side = 1 }) or FUST_DUMMY -- 0.54: настройки в левой колонке
 HitboxSection = AimPage:Section({ Name = "Хитбокс", Tab = "Аимбот", Side = 2 })
 TargetSection = AimPage:Section({ Name = "Цель", Tab = "Аимбот", Side = 2 })
 end)
@@ -785,15 +919,16 @@ uiStep("Страницы ESP/Визуалы/Лут", function()
 Window:Group("Визуал")
 EspPage = Window:Page({ Name = "ESP", Icon = ICON_VISUALS })
 EspSection = EspPage:Section({ Name = "ESP", Tab = "ESP", Side = 1 })
-LootSection = EspPage:Section({ Name = "Мешки с добычей", Tab = "Лут", Side = 1 })
+LootSection = (not FUST_STABLE) and EspPage:Section({ Name = "Мешки с добычей", Tab = "Лут", Side = 1 }) or FUST_DUMMY
 -- 0.54: «Визуалы» — теперь ОТДЕЛЬНАЯ СТРАНИЦА чита (была подвкладкой ESP)
 VisPage = Window:Page({ Name = "Визуалы", Icon = ICON_VISUALS })
-VisFilterSection = VisPage:Section({ Name = "Фильтры", Tab = "Визуалы", Side = 1 })
-WorldSection = VisPage:Section({ Name = "Мир и освещение", Tab = "Визуалы", Side = 1 })
+VisFilterSection = (not FUST_STABLE) and VisPage:Section({ Name = "Фильтры", Tab = "Визуалы", Side = 1 }) or FUST_DUMMY
+WorldSection = (not FUST_STABLE) and VisPage:Section({ Name = "Мир и освещение", Tab = "Визуалы", Side = 1 }) or FUST_DUMMY
 -- 0.54: ВАЙТЛИСТ переехал с Main на страницу «Визуалы»
 MiscSection = VisPage:Section({ Name = "Вайтлист", Tab = "Визуалы", Side = 2 })
 end)
 uiStep("Вкладка Фрикам", function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет вкладки фрикам
 Window:Group("Камера")
 FreeCamPage = Window:Page({ Name = "Фрикам", Icon = ICON_VISUALS })
 FreeCamSection = FreeCamPage:Section({ Name = "Свободная камера", Tab = "Фрикам", Side = 1 })
@@ -2084,7 +2219,7 @@ end
 })
 EspSection:Label("Видимость смотрит ТЕЛО (хитбоксы игнор). Жёлтый = тело за стеной, но хитбокс торчит. Серый + «СТЕНА» = не подстрелить.")
 -- 0.67: РАДАР + СТРЕЛКИ ЗА ЭКРАНОМ — новая вкладка «Радар» на странице ESP
-RadarSection = EspPage:Section({ Name = "Радар", Tab = "Радар", Side = 1 })
+RadarSection = (not FUST_STABLE) and EspPage:Section({ Name = "Радар", Tab = "Радар", Side = 1 }) or FUST_DUMMY
 UIRegistry.RadarEnabled = RadarSection:Toggle({
 Name = "Радар",
 Flag = "RadarEnabled",
@@ -2318,7 +2453,7 @@ RD.ColorBorder = c
 radarApplyStyle()
 end
 })
-OsaSection = EspPage:Section({ Name = "Стрелки за экраном", Tab = "Радар", Side = 2 })
+OsaSection = (not FUST_STABLE) and EspPage:Section({ Name = "Стрелки за экраном", Tab = "Радар", Side = 2 }) or FUST_DUMMY
 UIRegistry.OsaEnabled = OsaSection:Toggle({
 Name = "Стрелки за экраном (игроки)",
 Flag = "OsaEnabled",
@@ -2364,7 +2499,7 @@ end
 -- 0.70 PROMPT-6/10/11/14: НОВАЯ вкладка «Доп. визуалы» — функции из ТЗ,
 -- которых не было в 0.67: Трассеры игроков, Looking At You, Self ESP,
 -- Resource ESP. Реализации ниже (блок FUST_Extra, ищи «0.70 EXTRA»).
-TracersSection = EspPage:Section({ Name = "Трассеры игроков", Tab = "Доп. визуалы", Side = 1 })
+TracersSection = (not FUST_STABLE) and EspPage:Section({ Name = "Трассеры игроков", Tab = "Доп. визуалы", Side = 1 }) or FUST_DUMMY
 UIRegistry.TracersEnabled = TracersSection:Toggle({
 Name = "Трассеры до игроков (линии)",
 Flag = "TracersEnabled",
@@ -2449,7 +2584,7 @@ Callback = function(v) TR.Range = v end
 })
 TracersSection:Label("Линии рисуются только до игроков ВНУТРИ экрана — кто за экраном, у того стрелки за экраном (вкладка «Радар»).")
 
-LaySection = EspPage:Section({ Name = "Looking At You", Tab = "Доп. визуалы", Side = 1 })
+LaySection = (not FUST_STABLE) and EspPage:Section({ Name = "Looking At You", Tab = "Доп. визуалы", Side = 1 }) or FUST_DUMMY
 UIRegistry.LayEnabled = LaySection:Toggle({
 Name = "Looking At You (кто смотрит на тебя)",
 Flag = "LayEnabled",
@@ -2511,7 +2646,7 @@ Default = LAY.ColorNot,
 Callback = function(c) LAY.ColorNot = c end
 })
 
-SelfEspSection = EspPage:Section({ Name = "Self ESP (на себе)", Tab = "Доп. визуалы", Side = 2 })
+SelfEspSection = (not FUST_STABLE) and EspPage:Section({ Name = "Self ESP (на себе)", Tab = "Доп. визуалы", Side = 2 }) or FUST_DUMMY
 UIRegistry.SelfEspEnabled = SelfEspSection:Toggle({
 Name = "Self ESP (бокс/ник/ХП/трассер/чамс/скелет на себе)",
 Flag = "SelfEspEnabled",
@@ -2653,7 +2788,7 @@ RES_CAT_RU = {
 Stone = "Камень", Metal = "Металл", Sulfur = "Сера",
 Trees = "Дерево", Cactus = "Кактус", Corpses = "Труп",
 }
-ResourceSection = EspPage:Section({ Name = "Resource ESP (ресурсы)", Tab = "Доп. визуалы", Side = 2 })
+ResourceSection = (not FUST_STABLE) and EspPage:Section({ Name = "Resource ESP (ресурсы)", Tab = "Доп. визуалы", Side = 2 }) or FUST_DUMMY
 UIRegistry.ResEnabled = ResourceSection:Toggle({
 Name = "Resource ESP (камень/металл/сера/деревья)",
 Flag = "ResEnabled",
@@ -2771,7 +2906,7 @@ ResourceSection:Label("Ресурсы ищутся по ИМЕНИ объект�
 -- за стеной то хитбоксы вырубались, это можно как и вкл так и выкл»).
 -- Highlight на Tool у видимых игроков (свой/чужой — два независимых
 -- тумблера). Чамс — клиентский инстанс, в игру ничего не летит (E-19 чисто).
-WeaponChamsSection = EspPage:Section({ Name = "Chams на оружии (Tool)", Tab = "Доп. визуалы", Side = 2 })
+WeaponChamsSection = (not FUST_STABLE) and EspPage:Section({ Name = "Chams на оружии (Tool)", Tab = "Доп. визуалы", Side = 2 }) or FUST_DUMMY
 UIRegistry.WCSelf = WeaponChamsSection:Toggle({
 Name = "Чамс на своём оружии",
 Flag = "WCSelf",
@@ -3589,7 +3724,7 @@ journal("ДИАГНОСТИКА РЮКЗАКОВ ВКЛ")
 end
 end
 })
-LootCSection = EspPage:Section({ Name = "Лут (бочки и ящики)", Tab = "Лут", Side = 2 })
+LootCSection = (not FUST_STABLE) and EspPage:Section({ Name = "Лут (бочки и ящики)", Tab = "Лут", Side = 2 }) or FUST_DUMMY
 UIRegistry.LootCEnabled = LootCSection:Toggle({
 Name = "ESP лута",
 Flag = "LootCEnabled",
@@ -3668,6 +3803,7 @@ LootCSection:Label("Чамсы — это пул из 12 Highlight'ов: под�
 -- подсвечиваются ближайшие. Скан БЕЗ E-15: один раз при включении чанками
 -- + новые объекты через DescendantAdded и теги CollectionService.
 uiStep("Чамсы мебели", function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет чамсов мебели
 FurnitureChams = { Enabled = false, Color = Color3.fromRGB(100, 200, 255), Transparency = 0.4 }
 FURNITURE_PATTERNS = {
 "шкаф", "стеллаж", "ящик", "сундук", "контейнер", "локер", "locker",
@@ -3696,196 +3832,4 @@ end
 return false
 end
 local function furnitureAdd(inst)
-if not inst or not inst.Parent then
-return
-end
-if not (inst:IsA("Model") or inst:IsA("BasePart")) then
-return
-end
-if furnitureListSet[inst] then
-return
-end
-if not inst:IsDescendantOf(Workspace) then
-return
-end
-furnitureListSet[inst] = true
-table.insert(furnitureList, inst)
-end
-local function furnitureScanChunked()
-if furnitureScanDone then
-return
-end
-furnitureScanDone = true
-task.spawn(function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-return
-end
-local okD, objs = pcall(function()
-return Workspace:GetDescendants()
-end)
-if not okD or type(objs) ~= "table" then
-return
-end
-local i = 0
-for _, d in ipairs(objs) do
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-return
-end
-pcall(function()
-if d:IsA("Model") or d:IsA("BasePart") then
-if furnitureMatches(d.Name) then
-furnitureAdd(d)
-end
-end
-end)
-i = i + 1
-if i % 500 == 0 then
-task.wait()
-end
-end
-print("[FUST] МЕБЕЛЬ: первичный скан завершён, найдено: " .. tostring(#furnitureList))
-furnitureChamsAt = 0
-end)
-end
-pcall(function()
-Library:Connect(Workspace.DescendantAdded, function(inst)
-if not FurnitureChams.Enabled then
-return
-end
-task.defer(function()
-pcall(function()
-if inst and (inst:IsA("Model") or inst:IsA("BasePart")) and furnitureMatches(inst.Name) then
-furnitureAdd(inst)
-end
-end)
-end)
-end)
-end)
-local function furnitureChamsTick()
-if not FurnitureChams.Enabled then
-if furniturePoolWanted then
-for i = 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-furniturePoolWanted = false
-end
-return
-end
-local now = os.clock()
-if now - furnitureChamsAt < 1.5 then
-return
-end
-furnitureChamsAt = now
-for i = #furnitureList, 1, -1 do
-local inst = furnitureList[i]
-if not inst.Parent or not inst:IsDescendantOf(Workspace) then
-furnitureListSet[inst] = nil
-table.remove(furnitureList, i)
-end
-end
-for _, tag in ipairs(FURNITURE_TAGS) do
-local okT, tagged = pcall(CollectionService.GetTagged, CollectionService, tag)
-if okT and type(tagged) == "table" then
-for _, inst in ipairs(tagged) do
-if inst.Parent and (inst:IsA("Model") or inst:IsA("BasePart")) then
-furnitureAdd(inst)
-end
-end
-end
-end
-local myChar = LocalPlayer.Character
-local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-local list = {}
-if myRoot then
-for _, inst in ipairs(furnitureList) do
-local okD, d = pcall(function()
-return (inst:GetPivot().Position - myRoot.Position).Magnitude
-end)
-if okD and d then
-table.insert(list, { inst = inst, d = d })
-end
-end
-table.sort(list, function(a, b)
-return a.d < b.d
-end)
-else
-for _, inst in ipairs(furnitureList) do
-table.insert(list, { inst = inst, d = 0 })
-end
-end
-local POOL_MAX = 20
-for i = 1, math.min(#list, POOL_MAX) do
-local inst = list[i].inst
-local h = furnitureChamsPool[i]
-if not h then
-local okH, created = pcall(function()
-local nh = Instance.new("Highlight")
-nh.Name = "PETUH_FurnitureChams"
-nh.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-nh.FillTransparency = FurnitureChams.Transparency
-nh.OutlineTransparency = 0
-nh.Parent = Workspace
-return nh
-end)
-if okH and created then
-h = created
-furnitureChamsPool[i] = created
-end
-end
-if h then
-pcall(function()
-h.Adornee = inst
-h.FillColor = FurnitureChams.Color
-h.OutlineColor = FurnitureChams.Color
-h.FillTransparency = FurnitureChams.Transparency
-h.Enabled = true
-end)
-if not h.Parent then
--- игра сносит Highlight — чамсы мебели невозможны, глушим честно
-FurnitureChams.Enabled = false
-furniturePoolWanted = false
-if UIRegistry.FurnitureChams and UIRegistry.FurnitureChams.Set then
-pcall(function() UIRegistry.FurnitureChams:Set(false) end)
-end
-warn("[FUST] МЕБЕЛЬ: Highlight сносится игрой — чамсы мебели отключены")
-break
-end
-end
-end
-for i = math.min(#list, POOL_MAX) + 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-furniturePoolWanted = true
-end
-task.spawn(function()
-while getgenv().FUST_SESSION == FUST_SESSION do
-pcall(furnitureChamsTick)
-task.wait(0.5)
-end
-end)
-FurnSection = EspPage:Section({ Name = "Мебель (чамсы)", Tab = "Лут", Side = 2 })
-UIRegistry.FurnitureChams = FurnSection:Toggle({
-Name = "Чамсы мебели",
-Flag = "FurnitureChams",
-Info = "Чамсы мебели: шкафы, ящики, локеры, стеллажи, комоды, кровати, двери. Пул из 20 Highlight'ов — подсвечены ближайшие. Скан идёт один раз при включении, новые объекты ловятся на лету.",
-Default = false,
-Callback = function(state)
-FurnitureChams.Enabled = state
-if state then
-furnitureScanChunked()
-else
-furniturePoolWanted = false
-for i = 1, #furnitureChamsPool do
-pcall(function()
-furnitureChamsPool[i].Enabled = false
-furnitureChamsPool[i].Adornee = nil
-end)
-end
-end
-journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫ�
+if not inst or 

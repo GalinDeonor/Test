@@ -1,4 +1,50 @@
-emove() end)
+д сессии,
+-- лайт-троттл на LAY (4 Гц). 0.71: скан ресурсов ВЫНЕСЕН в фоновый
+-- resScanLoop (L-03) — в кадре только лёгкая отрисовка.
+extraConn = Library:Connect(RunService.RenderStepped, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+end
+return
+end
+pcall(trUpdate)
+pcall(layUpdate)
+pcall(seUpdate)
+pcall(resUpdate)
+pcall(wespUpdate) -- 0.73: World ESP (ТЗ 5) — только отрисовка, скан в фоне
+end)
+getgenv().FUST_ExtraCleanup = function()
+TR.Enabled = false
+LAY.Enabled = false
+SE.Enabled = false
+RES.Enabled = false
+WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
+WC.SelfEnabled = false -- 0.76: weapon chams self off
+WC.EnemyEnabled = false -- 0.76: weapon chams enemy off
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+extraConn = nil
+end
+for i = 1, TR_POOL do
+local l = trPool[i]
+if l and l ~= false then
+pcall(function() l:Remove() end)
+end
+trPool[i] = nil
+end
+pcall(resClear)
+pcall(wespClear) -- 0.73: снять все подписи World ESP
+-- 0.76: seDraw теперь содержит пул Skel (таблицу) — удаляем аккуратно
+pcall(function()
+for _, obj in pairs(seDraw) do
+if type(obj) == "table" then
+-- пул линий скелета
+for _, l in ipairs(obj) do
+pcall(function() l:Remove() end)
+end
+else
+pcall(function() obj:Remove() end)
 end
 end
 end)
@@ -2195,6 +2241,10 @@ btDestroyAll()
 end
 end
 FUST_BulletsSet = setBulletsEnabled
+-- 0.85: в стабильной ветке хук НЕ ставим — нет пуль/сайлента, нет необходимости.
+-- Это также фиксит баг «не можешь ходить после респавна» в новой игре:
+-- некоторые игры конфликтуют с hookmetamethod даже с ранним выходом.
+if not FUST_STABLE then
 do
 local hookOK = (type(hookmetamethod) == "function")
 and (type(getnamecallmethod) == "function")
@@ -2301,6 +2351,7 @@ else
 warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры пуль недоступны")
 end
 end
+end -- 0.85: close `if not FUST_STABLE then`
 
 -- ===== 0.72 СЕЙФ-ЗОНА (перенос из VOMAGLA по заказу: «если тип в сейве —
 -- отображать»). Ничего не пишет в игру: только чтение атрибутов/позиций.
@@ -4204,7 +4255,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.84 DELTA+XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.85 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

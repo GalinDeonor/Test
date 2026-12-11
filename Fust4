@@ -1,4 +1,196 @@
-�Л"))
+not inst.Parent then
+return
+end
+if not (inst:IsA("Model") or inst:IsA("BasePart")) then
+return
+end
+if furnitureListSet[inst] then
+return
+end
+if not inst:IsDescendantOf(Workspace) then
+return
+end
+furnitureListSet[inst] = true
+table.insert(furnitureList, inst)
+end
+local function furnitureScanChunked()
+if furnitureScanDone then
+return
+end
+furnitureScanDone = true
+task.spawn(function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+return
+end
+local okD, objs = pcall(function()
+return Workspace:GetDescendants()
+end)
+if not okD or type(objs) ~= "table" then
+return
+end
+local i = 0
+for _, d in ipairs(objs) do
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+return
+end
+pcall(function()
+if d:IsA("Model") or d:IsA("BasePart") then
+if furnitureMatches(d.Name) then
+furnitureAdd(d)
+end
+end
+end)
+i = i + 1
+if i % 500 == 0 then
+task.wait()
+end
+end
+print("[FUST] МЕБЕЛЬ: первичный скан завершён, найдено: " .. tostring(#furnitureList))
+furnitureChamsAt = 0
+end)
+end
+pcall(function()
+Library:Connect(Workspace.DescendantAdded, function(inst)
+if not FurnitureChams.Enabled then
+return
+end
+task.defer(function()
+pcall(function()
+if inst and (inst:IsA("Model") or inst:IsA("BasePart")) and furnitureMatches(inst.Name) then
+furnitureAdd(inst)
+end
+end)
+end)
+end)
+end)
+local function furnitureChamsTick()
+if not FurnitureChams.Enabled then
+if furniturePoolWanted then
+for i = 1, #furnitureChamsPool do
+pcall(function()
+furnitureChamsPool[i].Enabled = false
+furnitureChamsPool[i].Adornee = nil
+end)
+end
+furniturePoolWanted = false
+end
+return
+end
+local now = os.clock()
+if now - furnitureChamsAt < 1.5 then
+return
+end
+furnitureChamsAt = now
+for i = #furnitureList, 1, -1 do
+local inst = furnitureList[i]
+if not inst.Parent or not inst:IsDescendantOf(Workspace) then
+furnitureListSet[inst] = nil
+table.remove(furnitureList, i)
+end
+end
+for _, tag in ipairs(FURNITURE_TAGS) do
+local okT, tagged = pcall(CollectionService.GetTagged, CollectionService, tag)
+if okT and type(tagged) == "table" then
+for _, inst in ipairs(tagged) do
+if inst.Parent and (inst:IsA("Model") or inst:IsA("BasePart")) then
+furnitureAdd(inst)
+end
+end
+end
+end
+local myChar = LocalPlayer.Character
+local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+local list = {}
+if myRoot then
+for _, inst in ipairs(furnitureList) do
+local okD, d = pcall(function()
+return (inst:GetPivot().Position - myRoot.Position).Magnitude
+end)
+if okD and d then
+table.insert(list, { inst = inst, d = d })
+end
+end
+table.sort(list, function(a, b)
+return a.d < b.d
+end)
+else
+for _, inst in ipairs(furnitureList) do
+table.insert(list, { inst = inst, d = 0 })
+end
+end
+local POOL_MAX = 20
+for i = 1, math.min(#list, POOL_MAX) do
+local inst = list[i].inst
+local h = furnitureChamsPool[i]
+if not h then
+local okH, created = pcall(function()
+local nh = Instance.new("Highlight")
+nh.Name = "PETUH_FurnitureChams"
+nh.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+nh.FillTransparency = FurnitureChams.Transparency
+nh.OutlineTransparency = 0
+nh.Parent = Workspace
+return nh
+end)
+if okH and created then
+h = created
+furnitureChamsPool[i] = created
+end
+end
+if h then
+pcall(function()
+h.Adornee = inst
+h.FillColor = FurnitureChams.Color
+h.OutlineColor = FurnitureChams.Color
+h.FillTransparency = FurnitureChams.Transparency
+h.Enabled = true
+end)
+if not h.Parent then
+-- игра сносит Highlight — чамсы мебели невозможны, глушим честно
+FurnitureChams.Enabled = false
+furniturePoolWanted = false
+if UIRegistry.FurnitureChams and UIRegistry.FurnitureChams.Set then
+pcall(function() UIRegistry.FurnitureChams:Set(false) end)
+end
+warn("[FUST] МЕБЕЛЬ: Highlight сносится игрой — чамсы мебели отключены")
+break
+end
+end
+end
+for i = math.min(#list, POOL_MAX) + 1, #furnitureChamsPool do
+pcall(function()
+furnitureChamsPool[i].Enabled = false
+furnitureChamsPool[i].Adornee = nil
+end)
+end
+furniturePoolWanted = true
+end
+task.spawn(function()
+while getgenv().FUST_SESSION == FUST_SESSION do
+pcall(furnitureChamsTick)
+task.wait(0.5)
+end
+end)
+FurnSection = EspPage:Section({ Name = "Мебель (чамсы)", Tab = "Лут", Side = 2 })
+UIRegistry.FurnitureChams = FurnSection:Toggle({
+Name = "Чамсы мебели",
+Flag = "FurnitureChams",
+Info = "Чамсы мебели: шкафы, ящики, локеры, стеллажи, комоды, кровати, двери. Пул из 20 Highlight'ов — подсвечены ближайшие. Скан идёт один раз при включении, новые объекты ловятся на лету.",
+Default = false,
+Callback = function(state)
+FurnitureChams.Enabled = state
+if state then
+furnitureScanChunked()
+else
+furniturePoolWanted = false
+for i = 1, #furnitureChamsPool do
+pcall(function()
+furnitureChamsPool[i].Enabled = false
+furnitureChamsPool[i].Adornee = nil
+end)
+end
+end
+journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
 UIRegistry.FurnitureChamsColor = UIRegistry.FurnitureChams:Colorpicker({
@@ -23,7 +215,8 @@ end)
 -- /ЧАМСЫ МЕБЕЛИ ==============================================================
 -- ===== 0.73 WORLD ESP (ТЗ 5) — новая вкладка «World ESP» ===================
 uiStep("World ESP (ТЗ 5)", function()
-WespSection = EspPage:Section({ Name = "World ESP (предметы мира)", Tab = "World ESP", Side = 1 })
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет World ESP
+WespSection = (not FUST_STABLE) and EspPage:Section({ Name = "World ESP (предметы мира)", Tab = "World ESP", Side = 1 }) or FUST_DUMMY
 UIRegistry.WESPEnabled = WespSection:Toggle({
 Name = "World ESP",
 Flag = "WESPEnabled",
@@ -166,7 +359,7 @@ Default = WESP_COLORS.Sleeping,
 Callback = function(c) WESP_COLORS.Sleeping = c end
 })
 WespSection:Label("Предметы ищутся по ИМЕНИ и тексту ProximityPrompt (hemp/barrel/crate/sleeping bag/труп и т.п.). Игра зовёт их иначе — напиши имя с карты, добавлю ключ.")
-WespHelpSection = EspPage:Section({ Name = "World ESP: справка", Tab = "World ESP", Side = 2 })
+WespHelpSection = (not FUST_STABLE) and EspPage:Section({ Name = "World ESP: справка", Tab = "World ESP", Side = 2 }) or FUST_DUMMY
 WespHelpSection:Label("Анти-дубль: объекты старых разделов («Мешки с добычей», «Лут бочки/ящики», Resource ESP) второй раз НЕ рисуются.")
 WespHelpSection:Label("Производительность: скан — фоновый цикл чанками по 300 объектов с паузами (раз в 8 сек и только при включённом тумблере); в кадре только отрисовка.")
 WespHelpSection:Label("Подпись: «Категория · имя · дистанция» — имя и дистанцию можно выключить тумблерами, размер текста слайдером.")
@@ -1927,7 +2120,7 @@ end
 local ServSec = nil
 pcall(function()
 if MainPage and MainPage.Section then
-ServSec = MainPage:Section({ Name = "Сервис", Tab = "Функции", Side = 1 })
+ServSec = (not FUST_STABLE) and MainPage:Section({ Name = "Сервис", Tab = "Функции", Side = 1 }) or FUST_DUMMY
 end
 end)
 if ServSec then
@@ -1943,9 +2136,12 @@ end
 })
 
 end
+-- 0.85: анти-АФК только в тестовой ветке (стабильная — без лишних сервисов)
+if not FUST_STABLE then
 AntiAFK.Enabled = true
 antiAfkSet(true)
 journal("АНТИ-АФК ВКЛ (по умолчанию, тумблер — Main -> Функции -> Сервис)")
+end
 
 -- 0.64: ======== HUD ИНВЕНТАРЯ ЦЕЛИ (из VOMAGLA) ========
 -- Пока аимбот держит игрока, справа по центру показывается панель с его
@@ -3103,7 +3299,7 @@ hitsOnDamaged(plr, victimChar, amount, nil)
 end)
 end)
 end)
-HitsSection = AimPage:Section({ Name = "Хиты", Tab = "Хиты", Side = 1 })
+HitsSection = (not FUST_STABLE) and AimPage:Section({ Name = "Хиты", Tab = "Хиты", Side = 1 }) or FUST_DUMMY
 UIRegistry.HitsHM = HitsSection:Toggle({
 Name = "Хитмаркер (крест при попадании)",
 Flag = "HitsHM",
@@ -3871,94 +4067,4 @@ if getgenv().FUST_SESSION ~= FUST_SESSION then
 RunService:UnbindFromRenderStep("FUST_AR_Restore")
 return
 end
-if AntiRecoil.Enabled or AntiShake.Enabled then
-local myChar = LocalPlayer.Character
-FUST_BindFireTool(myChar and myChar:FindFirstChildOfClass("Tool"))
-else
-FUST_BindFireTool(nil)
-end
-AR_DriftPass()
-AS_Pass()
-if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
-return
-end
-if os.clock() < AR_AimBusyUntil then
-return
-end
-if os.clock() >= FUST_FireUntil + 0.5 then
-return
-end
-local camera = Workspace.CurrentCamera
-if not (camera and AR_SnapCF) then
-return
-end
-pcall(function()
-local cur = camera.CFrame
-local dPos = (cur.Position - AR_SnapCF.Position).Magnitude
-local dUp = cur.LookVector.Y - AR_SnapCF.LookVector.Y
-if dPos < 1 and dUp > math.rad(AntiRecoil.Threshold) then
-camera.CFrame = CFrame.new(cur.Position) * AR_SnapCF.Rotation
-end
-end)
-end)
-AIM_PART_LABELS = {
-["Голова"] = "Head",
-["Тело"] = "Torso",
-["Ноги"] = "Legs",
-["Ближняя"] = "Closest",
-["Рандом"] = "Random",
-["Root (центр)"] = "Root", -- 0.80 ТЗ 3: root как отдельная аим-партия
-}
-AIM_PART_TO_LABEL = {
-Head = "Голова",
-Torso = "Тело",
-Legs = "Ноги",
-Closest = "Ближняя",
-Random = "Рандом",
-Root = "Root (центр)", -- 0.80 ТЗ 3
-}
-UIRegistry.AimPart = TargetSection:Dropdown({
-Name = "Аим парт",
-Items = { "Голова", "Тело", "Ноги", "Ближняя", "Рандом", "Root (центр)" },
-Default = "Голова",
-Flag = "AimPart",
-Info = "Куда целиться: ГОЛОВА, ТЕЛО, НОГИ, БЛИЖНЯЯ (самая близкая к тебе часть тела), РАНДОМ (перемешивает — палевнее меньше) или ROOT (ЦЕНТР — HumanoidRootPart, самая стабильная точка, 0.80).",
-Multi = false,
-Callback = function(label)
-Aim.Part = AIM_PART_LABELS[label] or "Head"
-journal("АИМ ПАРТ " .. tostring(Aim.Part))
-end
-})
-UIRegistry.AimPriority = TargetSection:Dropdown({
-Name = "Приоритет",
-Items = { "Прицел", "Дистанция", "Меньше HP" },
-Default = "Прицел",
-Flag = "AimPriority",
-Info = "Приоритет выбора цели: ближе к прицелу (Прицел), ближе по дистанции (Дистанция) или первым бьёт самого слабого (Меньше HP).",
-Multi = false,
-Callback = function(value)
-Aim.Priority = value
-journal("ПРИОРИТЕТ " .. tostring(value))
-end
-})
--- ===== 0.80 ТЗ 3: ХВОСТЫ АИМБОТА =====
-UIRegistry.AimKeepTarget = TargetSection:Toggle({
-Name = "Удерживать цель вне FOV",
-Flag = "AimKeepTarget",
-Info = "ТЗ: KeepTarget — цель не отпускается, когда выходит за FOV-круг: аим держит её, пока жива, в дистанции и не за стеной (как в VOMAGLA).",
-Default = false,
-Callback = function(state)
-Aim.KeepTarget = state
-if not state then
-AIM_KeepModel = nil
-end
-journal("АИМ: УДЕРЖАНИЕ ЦЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
-end
-})
-UIRegistry.AimSafeZone = TargetSection:Toggle({
-Name = "Не аимить в сейф-зоне",
-Flag = "AimSafeZone",
-Info = "ТЗ: Safe-zone аим фильтр — игроки в сейф-зоне (детектор 0.72: атрибуты + зоны SafeZones/BuildingBlocked) не берутся в цель.",
-Default = false,
-Callback = function(state)
-Aim.Sa
+if

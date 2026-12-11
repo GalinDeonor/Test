@@ -1,6 +1,7 @@
--- ЛОАДЕР «Пьяный Петух» 0.84 DELTA — ANDROID
--- 0.84: МИКРО-HUD DRAG (delta-based — Х+Y свободно) + РАДАР ПО КОМАНДАМ
---       (я зелёный, тимейты тёмно-зелёные скрыты по умолчанию, враги красные).
+-- ЛОАДЕР «Пьяный Петух» 0.85 XENO — PC
+-- 0.85: ДВЕ ВЕТКИ (выбор при запуске: тест/стабильная) + ФИКС РЕСПАВНА (E-29:
+--       CharacterAdded cleanup listener) + DROP DELTA (версионная строка XENO).
+-- 0.84: МИКРО-HUD DRAG (delta-based) + РАДАР ПО КОМАНДАМ (self/teammate/enemy).
 -- 0.83: FPS + ФРИКАМ-МЫШЬ НА ПК — три подсечки в горячих путях (E-25):
 --       hookmetamethod __namecall ранний выход если пули+сайлент выкл,
 --       Raycast-ветка gating по S.Bullets.Enabled, hitbox apply/restore
@@ -127,14 +128,14 @@
 --       клавиши/линия аима, HUD-оружие с патронами, автозагрузка конфига,
 --       прозрачность панелек.
 -- 0.64-0.66: анти-АФК, HUD инвентаря цели, хиты, FOV-ченджер, клэмп кнопок.
-print("[ПП 0.84] Лоадер запущен, качаю 6 частей с GitHub...")
+print("[ПП 0.85] Лоадер запущен, качаю 6 частей с GitHub...")
 local B = "https://raw.githubusercontent.com/GalinDeonor/Test/refs/heads/main/Fust"
-local want = {156336, 156336, 156336, 156336, 156336, 156334}
-local TOTAL = 938014
+local want = {158294, 158294, 158294, 158294, 158294, 158289}
+local TOTAL = 949759
 local src = ""
 for i = 1, 6 do
         local r
-        local u = B .. i .. "?v=84"
+        local u = B .. i .. "?v=85"
         local ok, rr = pcall(game.HttpGet, game, u)
         if not ok or type(rr) ~= "string" or #rr < 1000 then
                 local rf = request or http_request

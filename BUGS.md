@@ -654,6 +654,87 @@
      при загрузке (applyFlag("RadarShowTeammates") + 3 цвета в rdPairs).
 - **Статус:** ИСПРАВЛЕНО В 0.84.
 
+### E-29 — ПОСЛЕ РЕСПАВНА НЕ МОЖЕШЬ ХОДИТЬ (новая игра, функции выкл)
+- **Найдена в:** 0.84 (жалоба: «при смерти с читом ты после респавна не
+  можешь ходить, при этом функции чита выключены»)
+- **Контекст:** пользователь перешёл на ДРУГУЮ игру. В ней, если чит
+  загружен и игрок умирает — после респавна персонаж НЕ может ходить,
+  хотя все функции чита выключены.
+- **Причина (найденная в коде 0.84):** FreeCam CAS-бинд
+  `FUSTFreecamKeySink` (приоритет `SINK_PRIORITY = 2000000`) перехватывает
+  W/A/S/D/Space/LCtrl + ВСЕ `Enum.PlayerActions.CharacterForward/Backward/
+  Left/Right/Jump` и возвращает `Enum.ContextActionResult.Sink` (поглощает
+  ввод). Бинд ставится в `startFreecam` → `FC_CAS:BindActionAtPriority(...)`
+  и снимается в `stopFreecam` → `FC_CAS:UnbindAction(...)`. Также
+  `controls:Disable()` и `TouchGui.Enabled = false`. Если игрок УМЕР
+  во время активного фрикама — `stopFreecam` НЕ вызывается (слушателя
+  `CharacterAdded` для очистки НЕ было), состояние «замёржло»: controls
+  отключён, CAS-бинд ловит movement-клавиши. После респавна новый
+  персонаж не может ходить. `controls` — это PlayerModule's Controls
+  (в PlayerScripts, переживает респавн), так что Disable персистит.
+- **Доп. фактор:** `hookmetamethod __namecall` ставится БЕЗУСЛОВНО при
+  старте скрипта (даже если пули/сайлент выкл — ранний выход есть, но
+  хук ВИСИТ). В новой игре мог конфликтовать с namecall-движением.
+- **Способ фикса (0.85):**
+  1. **CharacterAdded cleanup listener**: при каждом респавне
+     принудительно вызывается `fustCleanupOnRespawn()` — pcall-обёртки
+     на: `fcSetEnabledInner(false)` если `fcActive`, `controls:Enable()`,
+     `TouchGui.Enabled = true`, `SetCoreGuiEnabled(Backpack, true)`,
+     `MouseBehavior = Default` (на ПК), `CameraType = Custom` (если
+     был Scriptable). Слушатель ставится с `task.delay(0.1, ...)` —
+     лёгкая задержка, чтобы персонаж успел инициализироваться.
+  2. **Стабильная ветка**: в ней НЕТ hookmetamethod (блок `do ... end`
+     обёрнут в `if not FUST_STABLE then`), НЕТ FreeCam (pcall возвращает
+     ранний `return`, uiStep «Вкладка Фрикам» — ранний `return`). Баг
+     не возникает в принципе — не из чего замёрзнуть.
+  3. В тестовой ветке listener чистит состояние при каждом респавне —
+     даже если фрикам был активен при смерти, через 0.1 с после
+     респавна всё восстанавливается.
+- **Статус:** ИСПРАВЛЕНО В 0.85 (CharacterAdded listener + стабильная
+  ветка без хука/фрикама).
+
+### E-30 — РАЗДЕЛЕНИЕ НА ДВЕ ВЕТКИ (выбор при запуске)
+- **Заказ:** «раздели чит на две ветки, выбор при запуске. Первая основная
+  (тест), вторая стабильная — только ESP + NPC ESP + полная вкладка
+  аимбота».
+- **Реализация (0.85):**
+  1. **Диалог выбора**: при старте скрипта показывается ScreenGui с двумя
+     кнопками — «ОСНОВНАЯ (тест)» и «СТАБИЛЬНАЯ». `BindableEvent:Wait()`
+     ждёт выбора, потом скрипт продолжает загрузку. Выбор записывается
+     в `FUST_STABLE` (true/false) и `getgenv().FUST_STABLE`.
+  2. **FUST_DUMMY**: `setmetatable({}, {__index = function() return
+     function() return FUST_DUMMY end end})` — no-op секция. Любой вызов
+     метода (Toggle/Slider/Label/Colorpicker/Set) возвращает сам dummy,
+     ничего не делает. UIRegistry.SomeFlag = FUST_DUMMY → потом Set/Get
+     не падают.
+  3. **Стабильная ветка ИСКЛЮЧАЕТ** (через FUST_DUMMY или ранний return):
+     - Silent Aim (2 секции: SilentSection + SilentAdvSection)
+     - Bullets/Tracers (BulletsSection)
+     - FreeCam (вся страница + pcall + uiStep)
+     - Loot ESP (LootSection + LootCSection)
+     - World ESP (WespSection + WespHelpSection + uiStep)
+     - Чамсы мебели (FurnSection + uiStep)
+     - Radar (RadarSection) + OSA (OsaSection)
+     - Трассеры игроков (TracersSection)
+     - Looking At You (LaySection)
+     - Self ESP (SelfEspSection)
+     - Resource ESP (ResourceSection)
+     - Weapon Chams (WeaponChamsSection)
+     - Hits/Hitmarkers (HitsSection)
+     - Сервис/Anti-AFK (ServSec + runtime)
+     - VisPage: Фильтры + Мир/освещение (VisFilterSection + WorldSection)
+  4. **Стабильная ветка ОСТАВЛЯЕТ**: ESP (полный — бокс/имя/ХП/дистанция/
+     скелет/чамс/трассер/видимость), ESP ботов (BotEspSection +
+     BotHitSection), полная вкладка Аимбота (AimSection + ScreenSection +
+     CrosshairSection + HitboxSection + TargetSection + EvilSection +
+     AutoAimSection + AutoFireSection + RecoilSection), HUD на экране
+     (HudSection), Вайтлист (MiscSection), Логи (LogPage).
+  5. **hookmetamethod**: в стабильной ветке блок `do ... end` обёрнут в
+     `if not FUST_STABLE then` — хук НЕ ставится вообще. Самый детектимый
+     метод (по таблице «Детектит») недоступен — стабильная ветка безопаснее
+     для новой игры с анти-читом.
+- **Статус:** РЕАЛИЗОВАНО В 0.85.
+
 ---
 
 ## Анти-чит: что известно
@@ -1577,6 +1658,31 @@
   want/TOTAL/?v=79 из build_079.py (want={135768x5, 135766},
   TOTAL=814606, md5=ce25279bc20661ea91ec3bc0f052c5f7).
   Найденных ошибок в 0.79 НЕТ (аудит чистый).
+
+- **0.85** — ДВЕ ВЕТКИ + ФИКС РЕСПАВНА + DROP DELTA (заказ юзера: «раздели
+  чит на две ветки, выбор при запуске. Первая основная (тест), вторая
+  стабильная — только ESP + NPC ESP + полная вкладка аимбота. При смерти
+  с читом после респавна не можешь ходить. На дельту забиваем, ксено
+  теперь»). Три независимые правки:
+  (1) E-29 ФИКС РЕСПАВНА: CharacterAdded listener принудительно чистит
+    FreeCam-состояние при каждом респавне (controls:Enable, TouchGui,
+    Backpack core GUI, MouseBehavior=Default, CameraType=Custom). Причина:
+    CAS-бинд FUSTFreecamKeySink (приоритет 2M) + controls:Disable
+    персистили после смерти → новый персонаж не мог ходить. В стабильной
+    ветке фрикама нет вообще → баг не возникает.
+  (2) E-30 ДВЕ ВЕТКИ: диалог при запуске — «ОСНОВНАЯ (тест)» / «СТАБИЛЬНАЯ».
+    FUST_STABLE=true → стабильная: только ESP + NPC ESP + полная вкладка
+    Аимбота + HUD + Вайтлист + Логи. Всё остальное (сайлент, пули, фрикам,
+    радар, трассеры, лут, World ESP, Resource, Hits, InvHUD, LAY, Self ESP,
+    Weapon Chams, X-Ray, FOV, Anti-AFK, VisPage-Фильтры) — FUST_DUMMY
+    (no-op секции) или ранний return. hookmetamethod НЕ ставится. FUST_DUMMY
+    = setmetatable({}, __index возвращает функцию возвращающую сам dummy) —
+    chainable, UIRegistry.SomeFlag:Set() не падает.
+  (3) DROP DELTA: версионная строка DELTA+XENO → XENO. Код кросс-платформенный
+    (SafeDrawing, no-bitshift), но тестируем только на Xeno.
+  Аудит 0.85: Fengari SYNTAX OK (809929 симв. после continue-subst x12,
+  оригинал 949759 байт); CJK 0; бит-шифтов 0; FireServer в коде 0;
+  дубликатов Flag нет; E-19 чисто.
 
 - **0.84** — МИКРО-HUD DRAG + РАДАР ПО КОМАНДАМ (заказ юзера: «микро хад,
   он двигаеться только вверх вниз а не свободно исправь это, радар
