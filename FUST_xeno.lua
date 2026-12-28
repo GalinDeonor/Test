@@ -1,5 +1,5 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.85 XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.86 XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
@@ -37,6 +37,38 @@
       «X-Ray: ВСЁ вокруг (дикий)» — прозрачит все статичные части.
     • Всё из 0.57 внутри (фрикам E-22, кнопка в Конфигах, стрельба,
       FOV-круг).
+
+    НОВОЕ В 0.86 — РЕСПАВН-ФИКС v2 + БЕЗ ДИАЛОГА + АВТО ТИМ-ЧЕК (заказы:
+    «баг что после респавна не можешь двигаться остался... стабильная
+    ветка не запускаеться нормально, везде полетел есп... добавь везде
+    авто тим чек, который работает так же не только в расто подобных
+    играх а и в командых где есть например синяя и красная команда»):
+    • E-29v2 РЕСПАВН (настоящий фикс): (а) ЛЕНИВАЯ УСТАНОВКА ХУКА —
+      hookmetamethod __namecall больше НЕ ставится при старте скрипта
+      ВООБЩЕ; устанавливается только когда юзер реально включит «Пули»
+      или «Сайлент-аим» (setBulletsEnabled/тумблер SA → fustHookInstall).
+      Новая игра при респавне гоняет namecall-шторм — хук на game мог
+      ломать его → персонаж замирал после респавна. Теперь при обычном
+      запуске хука НЕТ. (б) Респавн-клинап теперь вызывает НАСТОЯЩИЕ
+      замыкания: getgenv().FUST_FreeCamCleanup() (fcSetEnabledInner →
+      stopFreecam → CAS:UnbindAction + controls:Enable) + прямой
+      CAS:UnbindAction("FUSTFreecamKeySink") + FUST_FcControlsEnable
+      (глобальный хук на controls:Enable). В 0.85 клинап ссылался на
+      fcActive/controls/fcSetEnabledInner ГЛОБАЛЬНО — они nil на верхнем
+      уровне → фикс не работал, баг оставался.
+    • E-31 СТАБИЛЬНАЯ БЕЗ ДИАЛОГА: диалог выбора веток УДАЛЁН (кнопки
+      могли быть некликабельны при захваченной игре мышью, а
+      BindableEvent:Wait() вешал весь скрипт). Теперь ДВА ЛОАДЕРА:
+      обычный = тестовая ветка, FUST_loader_stable.txt = стабильная
+      (ставит getgenv().FUST_FORCE_STABLE=true перед загрузкой).
+    • E-32 АВТО ТИМ-ЧЕК: TC.Auto (дефолт ВКЛ) + fustIsTeammateAuto —
+      (1) классические команды plr.Team == LocalPlayer.Team (синяя/
+      красная), (2) TeamColor == TeamColor (игры только с цветом),
+      (3) раст-подобные: атрибуты Clan/Gang/Faction/Team/Group/Tribe на
+      игроке/персонаже. Кэш 0.5 с. Применён ВЕЗДЕ: ESP, аимбот, сайлент,
+      радар, пули (fustIsMate(plr, featureTC) — авто ИЛИ тумблер).
+      Тумблер «Авто тим-чек (все разделы)» в первой секции ESP — виден
+      в ОБОИХ ветках. Save/load cfg.TC.
 
     НОВОЕ В 0.85 — ДВЕ ВЕТКИ + ФИКС РЕСПАВНА + DROP DELTA (заказ: «раздели
     чит на две ветки, выбор при запуске. Первая основная (тест), вторая
@@ -1396,7 +1428,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.85 XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.86 XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1444,7 +1476,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.85"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.86"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1679,104 +1711,95 @@ getgenv().FUST_SESSION = FUST_SESSION
 -- 0.85: ВЕТКИ — выбор при запуске (ТЕСТ = все функции / СТАБИЛЬНАЯ = ESP + NPC + Аимбот).
 -- FUST_STABLE = true → стабильная ветка; false → тестовая (по умолчанию).
 -- Диалог показывает две кнопки, ждёт выбора, потом продолжает загрузку.
-local FUST_STABLE = false
-do
-local selOK = false
-pcall(function()
-local selGui = Instance.new("ScreenGui")
-selGui.Name = "FUSTBranchSelect"
-selGui.ResetOnSpawn = false
-selGui.DisplayOrder = 99999
-selGui.IgnoreGuiInset = true
-local selParent = (gethui and gethui()) or game:GetService("CoreGui")
-pcall(function() selGui.Parent = selParent end)
-if not selGui.Parent then
-selGui.Parent = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
-end
-local bg = Instance.new("Frame")
-bg.Size = UDim2.new(0, 380, 0, 230)
-bg.Position = UDim2.new(0.5, -190, 0.5, -115)
-bg.BackgroundColor3 = Color3.fromRGB(20, 12, 12)
-bg.BorderSizePixel = 0
-bg.Parent = selGui
-local bc = Instance.new("UICorner")
-bc.CornerRadius = UDim.new(0, 14)
-bc.Parent = bg
-local bs = Instance.new("UIStroke")
-bs.Color = Color3.fromRGB(255, 60, 60)
-bs.Thickness = 2
-bs.Transparency = 0.2
-bs.Parent = bg
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -20, 0, 32)
-title.Position = UDim2.new(0, 10, 0, 12)
-title.BackgroundTransparency = 1
-title.Font = Enum.Font.GothamBold
-title.TextSize = 17
-title.TextColor3 = Color3.fromRGB(255, 100, 100)
-title.Text = "ПЬЯНЫЙ ПЕТУХ — выбор ветки"
-title.Parent = bg
-local testBtn = Instance.new("TextButton")
-testBtn.Size = UDim2.new(0.9, 0, 0, 56)
-testBtn.Position = UDim2.new(0.05, 0, 0, 54)
-testBtn.Text = "ОСНОВНАЯ (тест)\nвсе функции — ESP, аим, сайлент, пули, фрикам, радар..."
-testBtn.Font = Enum.Font.GothamBold
-testBtn.TextSize = 12
-testBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
-testBtn.BackgroundColor3 = Color3.fromRGB(70, 22, 22)
-testBtn.BorderSizePixel = 0
-testBtn.Parent = bg
-local tc = Instance.new("UICorner")
-tc.CornerRadius = UDim.new(0, 10)
-tc.Parent = testBtn
-local stableBtn = Instance.new("TextButton")
-stableBtn.Size = UDim2.new(0.9, 0, 0, 56)
-stableBtn.Position = UDim2.new(0.05, 0, 0, 120)
-stableBtn.Text = "СТАБИЛЬНАЯ\nтолько ESP + боты + полная вкладка аимбота"
-stableBtn.Font = Enum.Font.GothamBold
-stableBtn.TextSize = 12
-stableBtn.TextColor3 = Color3.fromRGB(220, 255, 220)
-stableBtn.BackgroundColor3 = Color3.fromRGB(22, 60, 36)
-stableBtn.BorderSizePixel = 0
-stableBtn.Parent = bg
-local sc = Instance.new("UICorner")
-sc.CornerRadius = UDim.new(0, 10)
-sc.Parent = stableBtn
-local hint = Instance.new("TextLabel")
-hint.Size = UDim2.new(1, -20, 0, 30)
-hint.Position = UDim2.new(0, 10, 0, 188)
-hint.BackgroundTransparency = 1
-hint.Font = Enum.Font.Gotham
-hint.TextSize = 10
-hint.TextColor3 = Color3.fromRGB(180, 170, 170)
-hint.TextWrapped = true
-hint.Text = "Стабильная без хуков и фрикама — для новой игры (нет бага с ходьбой после респавна)."
-hint.TextXAlignment = Enum.TextXAlignment.Left
-hint.Parent = bg
-local selDone = Instance.new("BindableEvent")
-testBtn.MouseButton1Click:Connect(function()
-FUST_STABLE = false
-selDone:Fire()
-end)
-stableBtn.MouseButton1Click:Connect(function()
-FUST_STABLE = true
-selDone:Fire()
-end)
-selDone.Event:Wait()
-selGui:Destroy()
-selOK = true
-end)
-if not selOK then
-FUST_STABLE = false -- фолбэк: если диалог упал — тестовая ветка
-end
-end
-getgenv().FUST_STABLE = FUST_STABLE
+-- 0.86 E-31: ДИАЛОГ ВЕТОК УДАЛЁН (он ломал запуск стабильной ветки: кнопка
+-- могла быть некликабельна при захваченной игре мышью, а Wait() вешал
+-- весь скрипт). Теперь ветку выбирает ЛОАДЕР через getgenv().FUST_FORCE_STABLE:
+--   обычный лоадер       → тестовая (все функции)
+--   FUST_loader_stable   → стабильная (ESP + боты + аимбот, без хуков)
+local FUST_STABLE = (getgenv().FUST_FORCE_STABLE == true)
 print("[FUST] Ветка: " .. (FUST_STABLE and "СТАБИЛЬНАЯ (ESP+NPC+Аимбот)" or "ОСНОВНАЯ/тест (все функции)"))
 
 -- 0.85: FUST_DUMMY — no-op section для исключённых фич в стабильной ветке.
 -- Любой вызов метода возвращает сам dummy (chainable, ничего не делает).
 -- UIRegistry.SomeFlag = FUST_DUMMY → потом Set/Get/etc не падают.
 local FUST_DUMMY = setmetatable({}, {__index = function() return function() return FUST_DUMMY end end})
+
+-- ===== 0.86 E-32: АВТО ТИМ-ЧЕК (везде) =====
+-- Заказ: «добавь везде авто тим чек, который работает так же не только
+-- в расто подобных играх а и в командых где есть например синяя и
+-- красная команда». Логика fustIsTeammateAuto (кэш 0.5 с на игрока):
+--   1) КЛАССИЧЕСКИЕ КОМАНДЫ: plr.Team == LocalPlayer.Team (синяя/красная
+--      и любые другие — Roblox Team system);
+--   2) ЦВЕТ КОМАНДЫ: plr.TeamColor == LocalPlayer.TeamColor (часть игр
+--      задаёт только TeamColor без Team — тоже различает синих/красных);
+--   3) RUST-ПОДОБНЫЕ: атрибуты группы на Игроке/Персонаже — Clan/Gang/
+--      Faction/Team/Group/Tribe/Alliance (сравниваем СТРОКИ, обе непустые).
+-- TC.Auto = true (дефолт ВКЛ) → тим-чек применяется ВЕЗДЕ (ESP, аим,
+-- сайлент, радар, пули) БЕЗ переключения тумблеров в каждом разделе.
+TC = {
+Auto = true, -- авто тим-чек везде (главный тумблер)
+}
+local fustTeamAutoCache = {}
+local FUST_TEAM_ATTRS = {
+"Clan", "clan", "Team", "team", "Gang", "gang",
+"Faction", "faction", "Group", "group", "Tribe", "tribe", "Alliance",
+}
+local function fustIsTeammateAuto(plr)
+if not plr or plr == LocalPlayer then return false end
+local now = os.clock()
+local c = fustTeamAutoCache[plr]
+if c and now - c.t < 0.5 then
+return c.v
+end
+local v = false
+pcall(function()
+-- 1) классические команды (синяя/красная)
+local myTeam = LocalPlayer.Team
+if myTeam ~= nil and plr.Team == myTeam then
+v = true
+return
+end
+-- 2) цвет команды (часть игр задаёт только TeamColor)
+local myTC = LocalPlayer.TeamColor
+if myTC ~= nil and plr.TeamColor ~= nil and plr.TeamColor == myTC then
+v = true
+return
+end
+-- 3) rust-подобные: атрибуты группы на игроке или персонаже
+local myChar = LocalPlayer.Character
+local plChar = plr.Character
+for ai = 1, #FUST_TEAM_ATTRS do
+local attr = FUST_TEAM_ATTRS[ai]
+local mv, pv
+pcall(function() mv = LocalPlayer:GetAttribute(attr) end)
+pcall(function() pv = plr:GetAttribute(attr) end)
+if mv ~= nil and mv ~= false and pv ~= nil and pv == mv then
+v = true
+return
+end
+if myChar and plChar then
+pcall(function() mv = myChar:GetAttribute(attr) end)
+pcall(function() pv = plChar:GetAttribute(attr) end)
+if mv ~= nil and mv ~= false and pv ~= nil and pv == mv then
+v = true
+return
+end
+end
+end
+end)
+fustTeamAutoCache[plr] = { t = now, v = v }
+return v
+end
+-- Единый предикат для всех разделов: TC.Auto ИЛИ тумблер раздела.
+function fustIsMate(plr, featureTC)
+if not (TC.Auto or featureTC) then return false end
+return fustIsTeammateAuto(plr)
+end
+pcall(function()
+Players.PlayerRemoving:Connect(function(p)
+fustTeamAutoCache[p] = nil
+end)
+end)
 
 pcall(function()
 for _, plr in ipairs(Players:GetPlayers()) do
@@ -1823,7 +1846,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.85 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.86 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -6564,6 +6587,13 @@ controls = require(pm):GetControls()
 end
 end
 end)
+-- 0.86 E-29v2: глобальный хук для респавн-клинапа (E-29 слушатель — верхний
+-- уровень, controls — локаль этого pcall-блока; раньше был недоступен)
+getgenv().FUST_FcControlsEnable = function()
+if controls then
+pcall(function() controls:Enable() end)
+end
+end
 local moveTouchId, lookTouchId = nil, nil
 local joystickCenter, joystickVector = Vector2.zero, Vector2.zero
 local joystickMaxRadius = 50
@@ -7657,13 +7687,21 @@ end
 -- был ли фрикам активен (безопасно: pcall на каждый вызов).
 pcall(function()
 local function fustCleanupOnRespawn()
--- 1. Если фрикам активен — выключаем (снимает CAS binding, renderConnection)
-if fcActive then
-pcall(function() fcSetEnabledInner(false) end)
+-- 0.86 E-29v2: правильный клинап — через getgenv().FUST_FreeCamCleanup
+-- (настоящие замыкания фрикама: fcSetEnabledInner(false) → stopFreecam()
+-- → FC_CAS:UnbindAction + controls:Enable() + TouchGui + CameraType).
+-- Старый код ссылался на fcActive/controls/fcSetEnabledInner ГЛОБАЛЬНО —
+-- они nil на верхнем уровне (локали pcall-блока) → клинап не работал!
+if type(getgenv().FUST_FreeCamCleanup) == "function" then
+pcall(getgenv().FUST_FreeCamCleanup)
 end
--- 2. Восстанавливаем controls (даже если фрикам не был активен — безопасно)
-if controls then
-pcall(function() controls:Enable() end)
+-- 0.86: прямое снятие CAS-бинда (не зависит от замыканий фрикама)
+pcall(function()
+game:GetService("ContextActionService"):UnbindAction("FUSTFreecamKeySink")
+end)
+-- 0.86: controls:Enable() через глобальный хук (регистрируется в pcall-блоке фрикама)
+if type(getgenv().FUST_FcControlsEnable) == "function" then
+pcall(getgenv().FUST_FcControlsEnable)
 end
 -- 3. Восстанавливаем TouchGui (мобильный джойстик)
 pcall(function()
@@ -7755,6 +7793,17 @@ uiStep("Страницы ESP/Визуалы/Лут", function()
 Window:Group("Визуал")
 EspPage = Window:Page({ Name = "ESP", Icon = ICON_VISUALS })
 EspSection = EspPage:Section({ Name = "ESP", Tab = "ESP", Side = 1 })
+-- 0.86 E-32: АВТО ТИМ-ЧЕК — в первой же секции ESP (виден в ОБОИХ ветках).
+UIRegistry.TCAuto = EspSection:Toggle({
+Name = "Авто тим-чек (все разделы)",
+Flag = "TCAuto",
+Info = "Автоматически определяет тиммейтов ВЕЗДЕ (ESP, аимбот, сайлент, радар, пули) и не трогает их. Работает и в классических командных играх (синяя/красная команда — по Team и TeamColor), и в раст-подобных (группы по атрибутам Clan/Gang/Faction/Team/Group/Tribe на игроке или персонаже). По умолчанию ВКЛ.",
+Default = true,
+Callback = function(state)
+TC.Auto = state
+table.clear(fustTeamAutoCache)
+end
+})
 LootSection = (not FUST_STABLE) and EspPage:Section({ Name = "Мешки с добычей", Tab = "Лут", Side = 1 }) or FUST_DUMMY
 -- 0.54: «Визуалы» — теперь ОТДЕЛЬНАЯ СТРАНИЦА чита (была подвкладкой ESP)
 VisPage = Window:Page({ Name = "Визуалы", Icon = ICON_VISUALS })
@@ -14925,6 +14974,7 @@ Info = "Выстрелы сами попадают в цель БЕЗ довод
 Default = false,
 Callback = function(state)
 SA.Enabled = state
+if state then fustHookInstall() end -- 0.86: ленивая установка хука
 journal("САЙЛЕНТ-АИМ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
@@ -17134,7 +17184,7 @@ if Aim.TargetsPlayers ~= false then
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer
 and Whitelist[plr.Name] == nil
-and not (Aim.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team) then
+and not fustIsMate(plr, Aim.TeamCheck) then -- 0.86: авто тим-чек
 local model = plr.Character
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
@@ -17527,7 +17577,7 @@ local bestPart, bestPos, bestScore = nil, nil, math.huge
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer
 and Whitelist[plr.Name] == nil
-and not (SA.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team) then
+and not fustIsMate(plr, SA.TeamCheck) then -- 0.86: авто тим-чек
 local model = plr.Character
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
@@ -17946,7 +17996,7 @@ if root and hum and hum.Health > 0 then
 -- 0.84: тим-чек — тимейтов (plr.Team == LocalPlayer.Team) пропускаем
 -- если ShowTeammates=false. Иначе помечаем ent.team = "team"/"enemy"
 -- для цвета маркера (ColorTeam/ColorEnemy вместо общего ColorPl).
-local isTeammate = RD.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team
+local isTeammate = fustIsMate(plr, RD.TeamCheck) -- 0.86: авто тим-чек
 if isTeammate and not RD.ShowTeammates then
 -- пропуск — тимейта не рисуем (по умолчанию скрыты)
 else
@@ -20510,6 +20560,7 @@ catMap[RES_CAT_KEYS[ci]] = RES.Cats[RES_CAT_KEYS[ci]] == true
 end
 cfg.RES.Cats = catMap
 end
+cfg.TC = { Auto = TC.Auto } -- 0.86: авто тим-чек
 writefile(CONFIG_FILE, HttpService:JSONEncode(cfg))
 journal("КОНФИГ СОХРАНЁН")
 end)
@@ -20529,6 +20580,10 @@ return false, "конфиг ещё не сохранялся"
 end
 local okFile, err = pcall(function()
 local cfg = HttpService:JSONDecode(readfile(CONFIG_FILE))
+-- 0.86: авто тим-чек (до всего остального — влияет на все фильтры)
+if type(cfg.TC) == "table" and cfg.TC.Auto ~= nil then
+applyFlag("TCAuto", cfg.TC.Auto)
+end
 if type(cfg.ESP) == "table" then
 applyFlag("ESPEnabled", cfg.ESP.Enabled)
 applyFlag("ESPBox", cfg.ESP.Box)
@@ -21441,7 +21496,7 @@ end
 -- ТИМ ЧЕК ПУЛЬ: если стреляли вплотную к камере и ближе всех к точке
 -- выстрела стоит тимейт — его пули не рисуем (антиспам от своих).
 local function btIsTeammateShot(origin)
-if not S.Bullets.TeamCheck then
+if not (TC.Auto or S.Bullets.TeamCheck) then -- 0.86: авто тим-чек
 return false
 end
 local myTeam = LocalPlayer.Team
@@ -21986,20 +22041,32 @@ pcall(function() btBallisticLine.Visible = false end)
 end
 end
 function setBulletsEnabled(on)
+if on then fustHookInstall() end -- 0.86: ленивая установка хука
 if not on then
 btDestroyAll()
 end
 end
 FUST_BulletsSet = setBulletsEnabled
--- 0.85: в стабильной ветке хук НЕ ставим — нет пуль/сайлента, нет необходимости.
--- Это также фиксит баг «не можешь ходить после респавна» в новой игре:
--- некоторые игры конфликтуют с hookmetamethod даже с ранним выходом.
-if not FUST_STABLE then
-do
+-- 0.86 ЛЕНИВАЯ УСТАНОВКА ХУКА (главный фикс «не могу ходить после
+-- респавна» в новой игре): hookmetamethod __namecall вешается на game
+-- и перехватывает КАЖДЫЙ вызов в клиенте. Новая игра при респавне
+-- гоняет namecall-шторм — на Xeno хук мог ломать его → персонаж
+-- замирал. Теперь: хук НЕ ставится при старте ВООБЩЕ. Устанавливается
+-- ТОЛЬКО когда юзер реально включит «Пули» или «Сайлент-аим»
+-- (setBulletsEnabled(true) / тумблер SA). Выключил обе фичи — хук,
+-- к сожалению, уже стоит (снять нельзя), но при дефолтном запуске
+-- хука НЕТ → респавн работает. Стабильная ветка — хука нет никогда.
+FUST_HookInstalled = false
+function fustHookInstall() -- 0.86: ГЛОБАЛЬНАЯ — вызывается из setBulletsEnabled/SA выше по файлу
+if FUST_HookInstalled or FUST_STABLE then return end
 local hookOK = (type(hookmetamethod) == "function")
 and (type(getnamecallmethod) == "function")
 and (type(newcclosure) == "function")
-if hookOK then
+if not hookOK then
+FUST_HookInstalled = true -- не ретраить каждый раз
+warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры/сайлент недоступны")
+return
+end
 local okH, errH = pcall(function()
 local old
 old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
@@ -22093,15 +22160,12 @@ end))
 return old
 end)
 if okH then
-print("[FUST] Пули: перехват выстрелов активен (движок VOMAGLA)")
+FUST_HookInstalled = true
+print("[FUST] Пули: перехват выстрелов АКТИВИРОВАН (ленивая установка 0.86, движок VOMAGLA)")
 else
-warn("[FUST] Пули: hookmetamethod не сработал — трейсеров не будет: " .. tostring(errH))
-end
-else
-warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры пуль недоступны")
+warn("[FUST] Пули: hookmetamethod не сработал — хук НЕ установлен: " .. tostring(errH))
 end
 end
-end -- 0.85: close `if not FUST_STABLE then`
 
 -- ===== 0.72 СЕЙФ-ЗОНА (перенос из VOMAGLA по заказу: «если тип в сейве —
 -- отображать»). Ничего не пишет в игру: только чтение атрибутов/позиций.
@@ -22718,8 +22782,7 @@ local char = player.Character
 local root = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 local isWhitelisted = Whitelist[player.Name] == true
-local isTeammate = S.ESP.TeamCheck and player.Team ~= nil
-and player.Team == LocalPlayer.Team
+local isTeammate = fustIsMate(player, S.ESP.TeamCheck) -- 0.86: авто тим-чек
 if root then
 local orig = hitboxOriginals[player]
 if not orig or orig.Root ~= root then
@@ -24005,7 +24068,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.85 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.86 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

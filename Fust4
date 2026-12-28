@@ -1,4 +1,44 @@
-not inst.Parent then
+�ЫКЛ"))
+end
+})
+LootCSection:Label("Чамсы — это пул из 12 Highlight'ов: подсвечиваются 12 БЛИЖАЙШИХ моделей. Дальний лут не подсвечивается — это плата за FPS на телефоне.")
+
+-- =============================================================
+-- 0.53: ЧАМСЫ МЕБЕЛИ — ВОЗВРАТ из 0.45 (0.39v6, был вырезан в 0.49).
+-- Шкафы/ящики/локеры/стеллажи/комоды/кровати/двери. Пул 20 Highlight'ов,
+-- подсвечиваются ближайшие. Скан БЕЗ E-15: один раз при включении чанками
+-- + новые объекты через DescendantAdded и теги CollectionService.
+uiStep("Чамсы мебели", function()
+if FUST_STABLE then return end -- 0.85: стабильная ветка — нет чамсов мебели
+FurnitureChams = { Enabled = false, Color = Color3.fromRGB(100, 200, 255), Transparency = 0.4 }
+FURNITURE_PATTERNS = {
+"шкаф", "стеллаж", "ящик", "сундук", "контейнер", "локер", "locker",
+"металлический шкаф", "metal cabinet", "шкаф для базы", "base cabinet",
+"гардероб", "wardrobe", "closet", "полка", "shelf", "комод", "chest",
+"тумба", "стол", "table", "стул", "chair", "кровать", "bed", "диван", "couch",
+"дверь", "door", "ворота", "gate",
+}
+FURNITURE_TAGS = { "FustFurniture", "FustContainer", "FustStorage", "Furniture", "Container" }
+local furnitureList = {}
+local furnitureListSet = {}
+local furnitureChamsPool = {}
+local furnitureChamsAt = 0
+local furnitureScanDone = false
+local furniturePoolWanted = false
+local function furnitureMatches(name)
+local n = string.lower(tostring(name or ""))
+if n == "" then
+return false
+end
+for _, pat in ipairs(FURNITURE_PATTERNS) do
+if string.find(n, pat, 1, true) then
+return true
+end
+end
+return false
+end
+local function furnitureAdd(inst)
+if not inst or not inst.Parent then
 return
 end
 if not (inst:IsA("Model") or inst:IsA("BasePart")) then
@@ -4031,40 +4071,4 @@ local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
 if dotAng > math.rad(6) then
 AS_AnchorLook = nil
 elseif dotAng > 0.0006 then
-local target = CFrame.lookAt(cf.Position, cf.Position + AS_AnchorLook)
-camera.CFrame = cf:Lerp(target, 0.55)
-end
-end
-end
-AS_LastDp = dp
-AS_LastDy = dyaw
-end
-local look2 = camera.CFrame.LookVector
-AS_LastRawPitch = look2.Y
-AS_LastLX = look2.X
-AS_LastLZ = look2.Z
-end)
-end
-pcall(function()
-RunService:UnbindFromRenderStep("FUST_AR_Snap")
-RunService:UnbindFromRenderStep("FUST_AR_Restore")
-end)
-RunService:BindToRenderStep("FUST_AR_Snap", Enum.RenderPriority.Camera.Value + 1, function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-RunService:UnbindFromRenderStep("FUST_AR_Snap")
-return
-end
-if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
-return
-end
-local camera = Workspace.CurrentCamera
-if camera then
-AR_SnapCF = camera.CFrame
-end
-end)
-RunService:BindToRenderStep("FUST_AR_Restore", Enum.RenderPriority.Last.Value + 1, function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-RunService:UnbindFromRenderStep("FUST_AR_Restore")
-return
-end
-if
+local target = CFrame.lookAt(cf.Position, cf.Pos

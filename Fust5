@@ -1,4 +1,40 @@
- AntiRecoil.Enabled or AntiShake.Enabled then
+ition + AS_AnchorLook)
+camera.CFrame = cf:Lerp(target, 0.55)
+end
+end
+end
+AS_LastDp = dp
+AS_LastDy = dyaw
+end
+local look2 = camera.CFrame.LookVector
+AS_LastRawPitch = look2.Y
+AS_LastLX = look2.X
+AS_LastLZ = look2.Z
+end)
+end
+pcall(function()
+RunService:UnbindFromRenderStep("FUST_AR_Snap")
+RunService:UnbindFromRenderStep("FUST_AR_Restore")
+end)
+RunService:BindToRenderStep("FUST_AR_Snap", Enum.RenderPriority.Camera.Value + 1, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+RunService:UnbindFromRenderStep("FUST_AR_Snap")
+return
+end
+if not (AntiRecoil.Enabled and AntiRecoil.Rollback) then
+return
+end
+local camera = Workspace.CurrentCamera
+if camera then
+AR_SnapCF = camera.CFrame
+end
+end)
+RunService:BindToRenderStep("FUST_AR_Restore", Enum.RenderPriority.Last.Value + 1, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+RunService:UnbindFromRenderStep("FUST_AR_Restore")
+return
+end
+if AntiRecoil.Enabled or AntiShake.Enabled then
 local myChar = LocalPlayer.Character
 FUST_BindFireTool(myChar and myChar:FindFirstChildOfClass("Tool"))
 else
@@ -186,6 +222,7 @@ Info = "Выстрелы сами попадают в цель БЕЗ довод
 Default = false,
 Callback = function(state)
 SA.Enabled = state
+if state then fustHookInstall() end -- 0.86: ленивая установка хука
 journal("САЙЛЕНТ-АИМ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
@@ -2395,7 +2432,7 @@ if Aim.TargetsPlayers ~= false then
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer
 and Whitelist[plr.Name] == nil
-and not (Aim.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team) then
+and not fustIsMate(plr, Aim.TeamCheck) then -- 0.86: авто тим-чек
 local model = plr.Character
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
@@ -2788,7 +2825,7 @@ local bestPart, bestPos, bestScore = nil, nil, math.huge
 for _, plr in ipairs(Players:GetPlayers()) do
 if plr ~= LocalPlayer
 and Whitelist[plr.Name] == nil
-and not (SA.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team) then
+and not fustIsMate(plr, SA.TeamCheck) then -- 0.86: авто тим-чек
 local model = plr.Character
 local hum = model and model:FindFirstChildOfClass("Humanoid")
 local root = model and model:FindFirstChild("HumanoidRootPart")
@@ -3207,7 +3244,7 @@ if root and hum and hum.Health > 0 then
 -- 0.84: тим-чек — тимейтов (plr.Team == LocalPlayer.Team) пропускаем
 -- если ShowTeammates=false. Иначе помечаем ent.team = "team"/"enemy"
 -- для цвета маркера (ColorTeam/ColorEnemy вместо общего ColorPl).
-local isTeammate = RD.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team
+local isTeammate = fustIsMate(plr, RD.TeamCheck) -- 0.86: авто тим-чек
 if isTeammate and not RD.ShowTeammates then
 -- пропуск — тимейта не рисуем (по умолчанию скрыты)
 else
@@ -5009,4 +5046,6 @@ end
 end)
 end)
 end)
--- ЕДИНЫЙ ЦИКЛ 0.70 EXTRA: RenderStepped без task.wait, гвар
+-- ЕДИНЫЙ ЦИКЛ 0.70 EXTRA: RenderStepped без task.wait, гвард сессии,
+-- лайт-троттл на LAY (4 Гц). 0.71: скан ресурсов ВЫНЕСЕН в фоновый
+-- resScanLoop (L-03) — в кадре т�

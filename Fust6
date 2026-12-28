@@ -1,6 +1,4 @@
-д сессии,
--- лайт-троттл на LAY (4 Гц). 0.71: скан ресурсов ВЫНЕСЕН в фоновый
--- resScanLoop (L-03) — в кадре только лёгкая отрисовка.
+�лько лёгкая отрисовка.
 extraConn = Library:Connect(RunService.RenderStepped, function()
 if getgenv().FUST_SESSION ~= FUST_SESSION then
 if extraConn then
@@ -760,6 +758,7 @@ catMap[RES_CAT_KEYS[ci]] = RES.Cats[RES_CAT_KEYS[ci]] == true
 end
 cfg.RES.Cats = catMap
 end
+cfg.TC = { Auto = TC.Auto } -- 0.86: авто тим-чек
 writefile(CONFIG_FILE, HttpService:JSONEncode(cfg))
 journal("КОНФИГ СОХРАНЁН")
 end)
@@ -779,6 +778,10 @@ return false, "конфиг ещё не сохранялся"
 end
 local okFile, err = pcall(function()
 local cfg = HttpService:JSONDecode(readfile(CONFIG_FILE))
+-- 0.86: авто тим-чек (до всего остального — влияет на все фильтры)
+if type(cfg.TC) == "table" and cfg.TC.Auto ~= nil then
+applyFlag("TCAuto", cfg.TC.Auto)
+end
 if type(cfg.ESP) == "table" then
 applyFlag("ESPEnabled", cfg.ESP.Enabled)
 applyFlag("ESPBox", cfg.ESP.Box)
@@ -1691,7 +1694,7 @@ end
 -- ТИМ ЧЕК ПУЛЬ: если стреляли вплотную к камере и ближе всех к точке
 -- выстрела стоит тимейт — его пули не рисуем (антиспам от своих).
 local function btIsTeammateShot(origin)
-if not S.Bullets.TeamCheck then
+if not (TC.Auto or S.Bullets.TeamCheck) then -- 0.86: авто тим-чек
 return false
 end
 local myTeam = LocalPlayer.Team
@@ -2236,20 +2239,32 @@ pcall(function() btBallisticLine.Visible = false end)
 end
 end
 function setBulletsEnabled(on)
+if on then fustHookInstall() end -- 0.86: ленивая установка хука
 if not on then
 btDestroyAll()
 end
 end
 FUST_BulletsSet = setBulletsEnabled
--- 0.85: в стабильной ветке хук НЕ ставим — нет пуль/сайлента, нет необходимости.
--- Это также фиксит баг «не можешь ходить после респавна» в новой игре:
--- некоторые игры конфликтуют с hookmetamethod даже с ранним выходом.
-if not FUST_STABLE then
-do
+-- 0.86 ЛЕНИВАЯ УСТАНОВКА ХУКА (главный фикс «не могу ходить после
+-- респавна» в новой игре): hookmetamethod __namecall вешается на game
+-- и перехватывает КАЖДЫЙ вызов в клиенте. Новая игра при респавне
+-- гоняет namecall-шторм — на Xeno хук мог ломать его → персонаж
+-- замирал. Теперь: хук НЕ ставится при старте ВООБЩЕ. Устанавливается
+-- ТОЛЬКО когда юзер реально включит «Пули» или «Сайлент-аим»
+-- (setBulletsEnabled(true) / тумблер SA). Выключил обе фичи — хук,
+-- к сожалению, уже стоит (снять нельзя), но при дефолтном запуске
+-- хука НЕТ → респавн работает. Стабильная ветка — хука нет никогда.
+FUST_HookInstalled = false
+function fustHookInstall() -- 0.86: ГЛОБАЛЬНАЯ — вызывается из setBulletsEnabled/SA выше по файлу
+if FUST_HookInstalled or FUST_STABLE then return end
 local hookOK = (type(hookmetamethod) == "function")
 and (type(getnamecallmethod) == "function")
 and (type(newcclosure) == "function")
-if hookOK then
+if not hookOK then
+FUST_HookInstalled = true -- не ретраить каждый раз
+warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры/сайлент недоступны")
+return
+end
 local okH, errH = pcall(function()
 local old
 old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
@@ -2343,15 +2358,12 @@ end))
 return old
 end)
 if okH then
-print("[FUST] Пули: перехват выстрелов активен (движок VOMAGLA)")
+FUST_HookInstalled = true
+print("[FUST] Пули: перехват выстрелов АКТИВИРОВАН (ленивая установка 0.86, движок VOMAGLA)")
 else
-warn("[FUST] Пули: hookmetamethod не сработал — трейсеров не будет: " .. tostring(errH))
-end
-else
-warn("[FUST] Пули: в экзекуторе нет hookmetamethod — трейсеры пуль недоступны")
+warn("[FUST] Пули: hookmetamethod не сработал — хук НЕ установлен: " .. tostring(errH))
 end
 end
-end -- 0.85: close `if not FUST_STABLE then`
 
 -- ===== 0.72 СЕЙФ-ЗОНА (перенос из VOMAGLA по заказу: «если тип в сейве —
 -- отображать»). Ничего не пишет в игру: только чтение атрибутов/позиций.
@@ -2968,8 +2980,7 @@ local char = player.Character
 local root = char and char:FindFirstChild("HumanoidRootPart")
 local hum = char and char:FindFirstChildOfClass("Humanoid")
 local isWhitelisted = Whitelist[player.Name] == true
-local isTeammate = S.ESP.TeamCheck and player.Team ~= nil
-and player.Team == LocalPlayer.Team
+local isTeammate = fustIsMate(player, S.ESP.TeamCheck) -- 0.86: авто тим-чек
 if root then
 local orig = hitboxOriginals[player]
 if not orig or orig.Root ~= root then
@@ -4255,7 +4266,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.85 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.86 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.

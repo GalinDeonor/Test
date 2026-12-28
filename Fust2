@@ -1,4 +1,83 @@
-ath.floor
+l(function()
+for _, plr in ipairs(Players:GetPlayers()) do
+local c = plr.Character
+local root = c and c:FindFirstChild("HumanoidRootPart")
+if root then
+local s = root.Size
+if s.X == s.Y and s.Y == s.Z and s.X >= 3 then
+root.Size = Vector3.new(2, 2, 1)
+root.Transparency = 1
+root.CanCollide = true
+root.CanQuery = true
+end
+end
+local hl = c and c:FindFirstChild("VOMAGLA_Chams")
+if hl then
+hl:Destroy()
+end
+local rhl = root and root:FindFirstChild("VOMAGLA_HitboxChams")
+if rhl then
+rhl:Destroy()
+end
+end
+end)
+JOURNAL_FILE = "FUST_journal.txt"
+pcall(function()
+if type(isfile) == "function" and isfile(JOURNAL_FILE) then
+if #readfile(JOURNAL_FILE) > 262144 then
+writefile(JOURNAL_FILE, "")
+end
+end
+end)
+function journal(msg)
+local okDate, stamp = pcall(os.date, "%d.%m %H:%M:%S")
+if okDate and stamp then
+stamp = stamp .. " "
+else
+stamp = ""
+end
+print("[FUST-J] " .. stamp .. msg)
+if type(appendfile) == "function" then
+pcall(function()
+appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
+end)
+end
+end
+journal("=== ЗАПУСК 0.86 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+print("[FUST] 2/4: инициализирую встроенную библиотеку...")
+Library = (function()
+if getgenv().Library then
+getgenv().Library:Unload()
+end
+local Library do
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+local CoreGui = cloneref and cloneref(game:GetService("CoreGui")) or game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+gethui = gethui or function()
+return CoreGui
+end
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+local FromRGB = Color3.fromRGB
+local FromHSV = Color3.fromHSV
+local FromHex = Color3.fromHex
+local RGBSequence = ColorSequence.new
+local RGBSequenceKeypoint = ColorSequenceKeypoint.new
+local NumSequence = NumberSequence.new
+local NumSequenceKeypoint = NumberSequenceKeypoint.new
+local UDim2New = UDim2.new
+local UDimNew = UDim.new
+local UDim2FromOffset = UDim2.fromOffset
+local Vector2New = Vector2.new
+local Vector3New = Vector3.new
+local MathClamp = math.clamp
+local MathFloor = math.floor
 local MathAbs = math.abs
 local MathSin = math.sin
 local TableInsert = table.insert
@@ -4705,6 +4784,13 @@ controls = require(pm):GetControls()
 end
 end
 end)
+-- 0.86 E-29v2: глобальный хук для респавн-клинапа (E-29 слушатель — верхний
+-- уровень, controls — локаль этого pcall-блока; раньше был недоступен)
+getgenv().FUST_FcControlsEnable = function()
+if controls then
+pcall(function() controls:Enable() end)
+end
+end
 local moveTouchId, lookTouchId = nil, nil
 local joystickCenter, joystickVector = Vector2.zero, Vector2.zero
 local joystickMaxRadius = 50
@@ -4923,56 +5009,4 @@ speedBar.Name = "SpeedBar"
 speedBar.Size = UDim2.new(0.9, 0, 0, 32)
 speedBar.Position = UDim2.new(0.05, 0, 0, 66) -- 0.55: фиксированная позиция в новом меню
 speedBar.BackgroundTransparency = 1
-speedBar.Parent = hudInner
-local speedMinus = Instance.new("TextButton")
-speedMinus.Name = "Minus"
-speedMinus.Size = UDim2.new(0, 32, 0, 32)
-speedMinus.Position = UDim2.new(0, 0, 0, 0)
-speedMinus.Text = "-"
-speedMinus.Font = Enum.Font.GothamBold
-speedMinus.TextSize = 16
-speedMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
-speedMinus.AutoButtonColor = false
-speedMinus.Parent = speedBar
-applyLiquidGlass(speedMinus, 0.22, Color3.fromRGB(50, 18, 18))
-bindButtonBounce(speedMinus)
-local speedLabel = Instance.new("TextLabel")
-speedLabel.Name = "Label"
-speedLabel.Size = UDim2.new(1, -74, 1, 0)
-speedLabel.Position = UDim2.new(0, 37, 0, 0)
-speedLabel.BackgroundTransparency = 1
-speedLabel.Text = "SPD: " .. tostring(flySpeed)
-speedLabel.Font = Enum.Font.GothamBold
-speedLabel.TextSize = 13
-speedLabel.TextColor3 = Color3.fromRGB(255, 235, 235)
-speedLabel.Parent = speedBar
-local speedPlus = Instance.new("TextButton")
-speedPlus.Name = "Plus"
-speedPlus.Size = UDim2.new(0, 32, 0, 32)
-speedPlus.Position = UDim2.new(1, -32, 0, 0)
-speedPlus.Text = "+"
-speedPlus.Font = Enum.Font.GothamBold
-speedPlus.TextSize = 16
-speedPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
-speedPlus.AutoButtonColor = false
-speedPlus.Parent = speedBar
-applyLiquidGlass(speedPlus, 0.22, Color3.fromRGB(50, 18, 18))
-bindButtonBounce(speedPlus)
-local function bindHoldStep(button, delta)
-local isHolding = false
-local function applyStep()
-flySpeed = math.clamp(flySpeed + delta, minSpeed, maxSpeed)
-FreeCam.Speed = flySpeed
-speedLabel.Text = "SPD: " .. tostring(flySpeed)
-end
-button.MouseButton1Down:Connect(function()
-isHolding = true
-applyStep()
-task.delay(0.3, function()
-while isHolding do
-applyStep()
-task.wait(0.06)
-end
-end)
-end)
-local funct
+speedBar.Parent = h
