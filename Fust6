@@ -1,20 +1,4 @@
-�лько лёгкая отрисовка.
-extraConn = Library:Connect(RunService.RenderStepped, function()
-if getgenv().FUST_SESSION ~= FUST_SESSION then
-if extraConn then
-pcall(function() extraConn:Disconnect() end)
-end
-return
-end
-pcall(trUpdate)
-pcall(layUpdate)
-pcall(seUpdate)
-pcall(resUpdate)
-pcall(wespUpdate) -- 0.73: World ESP (ТЗ 5) — только отрисовка, скан в фоне
-end)
-getgenv().FUST_ExtraCleanup = function()
-TR.Enabled = false
-LAY.Enabled = false
+ false
 SE.Enabled = false
 RES.Enabled = false
 WESP.Enabled = false -- 0.73: World ESP — выключаем и чистим подписи
@@ -3007,10 +2991,11 @@ end
 if S.Hitbox.Enabled and myRoot and not isWhitelisted and not isTeammate and not hbWallHidden then
 expanded = true
 hitboxAppliedCount = hitboxAppliedCount + 1
--- STEALTH 0.38: ограничиваем размер хитбокса сверху 8 юнитами, даже если
--- в меню стоит 20. Размер > 8 = явный бан-флаг (дистанция hit detection
--- аномально больше габарита модели).
-local safeSize = math.clamp(S.Hitbox.Size, 2, 8)
+-- STEALTH 0.38: размер хитбокса сверху 8 юнитами — СТАБИЛЬНАЯ ветка
+-- (как было). 0.88 ТЕСТ-ВЕТКА (заказ): потолок поднят до 30 — выше 8
+-- гарантий нет: движок/сервер может не применить размер или не
+-- засчитать попадание, и размер палевнее на демке. Риск на юзере.
+local safeSize = math.clamp(S.Hitbox.Size, 2, FUST_STABLE and 8 or 30)
 local targetSize = Vector3.new(safeSize, safeSize, safeSize)
 pcall(function()
 -- 0.83 FPS E-25c: equality-checks на ВСЕ записи. Раньше каждый кадр
@@ -3599,8 +3584,9 @@ or (catName == "Animal" and S.NPC.HitboxAnimals)
 or (catName == "Sleeper" and S.NPC.HitboxSleepers)
 if S.NPC.HitboxEnabled and hum.Health > 0 and hbAllowed then
 npcHitApplied = npcHitApplied + 1
--- STEALTH 0.38: тот же clamp 2..8 для хитбокса НПС.
-local safeSizeN = math.clamp(S.NPC.HitboxSize, 2, 8)
+-- STEALTH 0.38: clamp 2..8 для хитбокса НПС — СТАБИЛЬНАЯ ветка (как
+-- было). 0.88 ТЕСТ-ВЕТКА (заказ): потолок 30, выше 8 — на свой риск.
+local safeSizeN = math.clamp(S.NPC.HitboxSize, 2, FUST_STABLE and 8 or 30)
 local targetSize = Vector3.new(safeSizeN, safeSizeN, safeSizeN)
 pcall(function()
 if root.Size ~= targetSize then
@@ -4266,7 +4252,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.86 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.88 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.
@@ -4440,7 +4426,30 @@ return
 end
 local apath = Library.Folders.Configs .. "/" .. nm .. ".json"
 if type(isfile) == "function" and isfile(apath) then
-Library:LoadConfig(readfile(apath))
+-- 0.87 E-34: АВТОприменение конфига НЕ включает опасные функции.
+-- Сохранённый конфиг мог содержать ВКЛ «Пули»/«Сайлент»/«Фрикам» — при старте
+-- они молча ставили hookmetamethod/CAS-бинд, хотя юзер считал всё
+-- выключенным (и ловил баг ходьбы после респавна). Ручная загрузка кнопкой
+-- «Загрузить выбранный» — как раньше, без цензуры: юзер нажал сам.
+local rawCfg = readfile(apath)
+pcall(function()
+local dec = game:GetService("HttpService"):JSONDecode(rawCfg)
+if type(dec) == "table" then
+local danger = { "BulletsEnabled", "SAEnabled", "FreeCamEnabled" }
+local killed = {}
+for _, f in ipairs(danger) do
+if dec[f] == true then
+dec[f] = false
+table.insert(killed, f)
+end
+end
+rawCfg = game:GetService("HttpService"):JSONEncode(dec)
+if #killed > 0 then
+journal("АВТОЗАГРУЗКА: безопасный режим — выключены: " .. table.concat(killed, ", "))
+end
+end
+end)
+Library:LoadConfig(rawCfg)
 journal("АВТОЗАГРУЗКА КОНФИГА: «" .. nm .. "» загружен")
 else
 journal("АВТОЗАГРУЗКА КОНФИГА: «" .. nm .. "» не найден")
@@ -4523,7 +4532,7 @@ t1.Font = Enum.Font.GothamBold
 t1.TextSize = 17
 t1.TextColor3 = Color3.fromRGB(255, 130, 130)
 t1.TextXAlignment = Enum.TextXAlignment.Left
-t1.Text = "ПЬЯНЫЙ ПЕТУХ 0.60 DELTA+XENO (красно-чёрная) — ОШИБКА ЗАПУСКА"
+t1.Text = "ПЬЯНЫЙ ПЕТУХ " .. (getgenv().FUST_VERSION or "0.88") .. " XENO (красно-чёрная) — ОШИБКА ЗАПУСКА"
 t1.Parent = fr
 local close = Instance.new("TextButton")
 close.Size = UDim2.new(0, 100, 0, 26)
@@ -4549,5 +4558,13 @@ t2.TextYAlignment = Enum.TextYAlignment.Top
 t2.TextWrapped = true
 t2.Text = msg .. "\n" .. tb .. "\nСкрин этого окна — в чат."
 t2.Parent = fr
+end)
+-- 0.87 E-35: фатальный краш запуска = чит наполовину жив (слушатели/циклы
+-- уже стоят) и ломает игру (в т.ч. ходьбу после респавна). Полный Deactivate
+-- сразу после показа окна: гуй/хуки/циклы умирают, окно остаётся для скрина.
+pcall(function()
+if type(getgenv().FUST_Deactivate) == "function" then
+getgenv().FUST_Deactivate()
+end
 end)
 end

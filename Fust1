@@ -1,8 +1,44 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.86 XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.88 XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
+    НОВОЕ В 0.88 — ХИТБОКСЫ ДО 30 В ТЕСТ-ВЕТКЕ (срочный заказ «увеличить
+    хитбоксы до возможных 8 точно рабочих и 30, которые из-за размеров
+    возможно не будут работать»):
+    • Слайдер «Hitbox Size» (игроки) и «Размер хитбокса НПС» (боты) в
+      ТЕСТ-ветке теперь до 30 (шаг 0.5). В стабильной ветке — как было
+      (слайдер до 6, жёсткий clamp 2..8).
+    • Зоны: 2–8 — гарантированно рабочий диапазон; 9–30 — эксперимент:
+      из-за размера root-парта движок/сервер может не применить размер
+      или не засчитать попадание. Под слайдером Hitbox Size добавлена
+      пометка зон (видна только в тест-ветке).
+    • Конфиг, сохранённый с размером >8, в стабильной ветке сам
+      ужимается слайдером до 6, в тест-ветке применяется как есть.
+
+    НОВОЕ В 0.87 — ФИКС СТАБИЛЬНОЙ ВЕТКИ + ХОДЬБА ПОСЛЕ РЕСПАВНА:
+    (E-31v2) КРАШ СТАБИЛЬНОЙ ВЕТКИ «attempt to index nil with
+    'Colorpicker'» (Fust:8836, красное окно у юзера). Причина: no-op секция
+    FUST_DUMMY была setmetatable-обёрткой — в Xeno первый вызов метода на
+    ней возвращал nil → падал ПЕРВЫЙ колорпикер исключённой секции («Пули»).
+    Теперь FUST_DUMMY — явная таблица методов (никакой метамагии), плюс все
+    73 вызова «:Colorpicker» идут через nil-safe хелпер fustCP с pcall —
+    даже повреждённая конфигурация не роняет запуск.
+    (E-33) Окно ошибки всегда называло версию «0.60» — зашитая строка с
+    2023 года. Теперь версия динамическая (FUST_VERSION), в окне — правда.
+    (E-29v3) ХОДЬБА ПОСЛЕ РЕСПАВНА: клинап 0.86 был БЕЗУСЛОВНЫМ (controls:
+    Enable + MouseBehavior + CameraType на каждом респавне) — в новой игре
+    (Rost v2.0.5) он сам сбивал кастомный респавн. Теперь тяжёлые операции
+    делаются ТОЛЬКО если фрикам реально был включён (флаг FUST_FreeCamActive),
+    лёгкое снятие нашего CAS-бинда — всегда; контрольные точки 0.1/1/3 с.
+    (E-34) Автозагрузка конфига больше НЕ включает пули/сайлент/фрикам —
+    сохранённые ВКЛ тумблеры вырубаются до применения (безопасный старт).
+    (E-35) Фатальный краш запуска теперь полностью выгружает чит
+    (FUST_Deactivate) после показа окна ошибки — полу-загруженный чит
+    больше не остаётся жить в игре и не ломает ходьбу.
+    Universal-лоадер: сбрасывает FUST_FORCE_STABLE=false перед запуском
+    (getgenv персистентна: раньше после stable-запуска «тестовая» ссылка
+    молча запускала стабильную ветку до конца сессии).
     НОВОЕ В 0.49 — ОТКАТ НА СТАБИЛЬНУЮ БАЗУ, ОСТАВЛЕНА ТОЛЬКО АВТО-СТРЕЛЬБА:
     • База — СТАБИЛЬНАЯ 0.39 (та, что работала ДО партии изменений,
       после которой начались зависания игры). Все остальные «новые
@@ -1428,7 +1464,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.86 XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.88 XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1476,7 +1512,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.86"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.87"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1573,7 +1609,7 @@ table.insert(loadScreenDetected, shp and "sethiddenproperty: OK (для NoGrass)
 -- RequestStreamAroundAsync: легитимный API, низкий риск
 table.insert(loadScreenDetected, "RequestStreamAroundAsync: легитимный API")
 -- root.Size изменение (хитбоксы): сервер видит через raycast hit detection
-table.insert(loadScreenDetected, "Hitbox.Size: серверный raycast видит — используем clamp 2..8")
+table.insert(loadScreenDetected, "Hitbox.Size: серверный raycast видит — clamp 2..8 (тест-ветка 0.88: слайдер до 30, выше 8 — на свой риск)")
 -- camera.CFrame = (evil aim): сервер видит через Mouse.Hit сравнение
 table.insert(loadScreenDetected, "camera.CFrame: используем лерп (не мгновенно)")
 end)
@@ -1717,88 +1753,26 @@ getgenv().FUST_SESSION = FUST_SESSION
 --   обычный лоадер       → тестовая (все функции)
 --   FUST_loader_stable   → стабильная (ESP + боты + аимбот, без хуков)
 local FUST_STABLE = (getgenv().FUST_FORCE_STABLE == true)
+-- 0.87 E-33: версия в ОДНОМ месте (окно ошибки читает getgenv().FUST_VERSION,
+-- чтобы даже при краше показывать настоящую версию, а не зашитую «0.60»).
+FUST_VERSION = "0.88"
+getgenv().FUST_VERSION = FUST_VERSION
 print("[FUST] Ветка: " .. (FUST_STABLE and "СТАБИЛЬНАЯ (ESP+NPC+Аимбот)" or "ОСНОВНАЯ/тест (все функции)"))
 
--- 0.85: FUST_DUMMY — no-op section для исключённых фич в стабильной ветке.
--- Любой вызов метода возвращает сам dummy (chainable, ничего не делает).
--- UIRegistry.SomeFlag = FUST_DUMMY → потом Set/Get/etc не падают.
-local FUST_DUMMY = setmetatable({}, {__index = function() return function() return FUST_DUMMY end end})
-
--- ===== 0.86 E-32: АВТО ТИМ-ЧЕК (везде) =====
--- Заказ: «добавь везде авто тим чек, который работает так же не только
--- в расто подобных играх а и в командых где есть например синяя и
--- красная команда». Логика fustIsTeammateAuto (кэш 0.5 с на игрока):
---   1) КЛАССИЧЕСКИЕ КОМАНДЫ: plr.Team == LocalPlayer.Team (синяя/красная
---      и любые другие — Roblox Team system);
---   2) ЦВЕТ КОМАНДЫ: plr.TeamColor == LocalPlayer.TeamColor (часть игр
---      задаёт только TeamColor без Team — тоже различает синих/красных);
---   3) RUST-ПОДОБНЫЕ: атрибуты группы на Игроке/Персонаже — Clan/Gang/
---      Faction/Team/Group/Tribe/Alliance (сравниваем СТРОКИ, обе непустые).
--- TC.Auto = true (дефолт ВКЛ) → тим-чек применяется ВЕЗДЕ (ESP, аим,
--- сайлент, радар, пули) БЕЗ переключения тумблеров в каждом разделе.
-TC = {
-Auto = true, -- авто тим-чек везде (главный тумблер)
-}
-local fustTeamAutoCache = {}
-local FUST_TEAM_ATTRS = {
-"Clan", "clan", "Team", "team", "Gang", "gang",
-"Faction", "faction", "Group", "group", "Tribe", "tribe", "Alliance",
-}
-local function fustIsTeammateAuto(plr)
-if not plr or plr == LocalPlayer then return false end
-local now = os.clock()
-local c = fustTeamAutoCache[plr]
-if c and now - c.t < 0.5 then
-return c.v
+-- 0.87 E-31v2: FUST_DUMMY — ЯВНАЯ таблица методов, БЕЗ метамагии.
+-- В 0.85-0.86 dummy был setmetatable-обёрткой ({__index = function() ...}):
+-- в Xeno первый же вызов «FUST_DUMMY:Toggle({...})» возвращал nil вместо
+-- dummy → в стабильной ветке падало «attempt to index nil with
+-- 'Colorpicker'» (Fust:8836, скрин юзера). Теперь все методы — обычные
+-- поля-функции, возвращающие сам dummy: работает в любом экзекуторе.
+local FUST_DUMMY = {}
+local function fustDummyRet()
+return FUST_DUMMY
 end
-local v = false
-pcall(function()
--- 1) классические команды (синяя/красная)
-local myTeam = LocalPlayer.Team
-if myTeam ~= nil and plr.Team == myTeam then
-v = true
-return
-end
--- 2) цвет команды (часть игр задаёт только TeamColor)
-local myTC = LocalPlayer.TeamColor
-if myTC ~= nil and plr.TeamColor ~= nil and plr.TeamColor == myTC then
-v = true
-return
-end
--- 3) rust-подобные: атрибуты группы на игроке или персонаже
-local myChar = LocalPlayer.Character
-local plChar = plr.Character
-for ai = 1, #FUST_TEAM_ATTRS do
-local attr = FUST_TEAM_ATTRS[ai]
-local mv, pv
-pcall(function() mv = LocalPlayer:GetAttribute(attr) end)
-pcall(function() pv = plr:GetAttribute(attr) end)
-if mv ~= nil and mv ~= false and pv ~= nil and pv == mv then
-v = true
-return
-end
-if myChar and plChar then
-pcall(function() mv = myChar:GetAttribute(attr) end)
-pcall(function() pv = plChar:GetAttribute(attr) end)
-if mv ~= nil and mv ~= false and pv ~= nil and pv == mv then
-v = true
-return
-end
-end
-end
-end)
-fustTeamAutoCache[plr] = { t = now, v = v }
-return v
-end
--- Единый предикат для всех разделов: TC.Auto ИЛИ тумблер раздела.
-function fustIsMate(plr, featureTC)
-if not (TC.Auto or featureTC) then return false end
-return fustIsTeammateAuto(plr)
-end
-pcall(function()
-Players.PlayerRemoving:Connect(function(p)
-fustTeamAutoCache[p] = nil
-end)
-end)
-
-pcal
+FUST_DUMMY.Toggle = fustDummyRet
+FUST_DUMMY.Slider = fustDummyRet
+FUST_DUMMY.Dropdown = fustDummyRet
+FUST_DUMMY.Textbox = fustDummyRet
+FUST_DUMMY.Label = fustDummyRet
+FUST_DUMMY.Button = fustDummyRet
+FUST_DUMMY.Colorpicker = fus

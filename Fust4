@@ -1,4 +1,61 @@
-�ЫКЛ"))
+ ЛУТА " .. (state and "ВКЛ" or "ВЫКЛ"))
+end
+})
+UIRegistry.LootCColor = fustCP(UIRegistry.LootCEnabled, {
+Flag = "LootCColor",
+Default = LOOTC_COLOR,
+Callback = function(color)
+LOOTC_COLOR = color
+end
+})
+UIRegistry.LootCName = LootCSection:Toggle({
+Name = "Название контейнера",
+Flag = "LootCName",
+Info = "Название контейнера над боксом.",
+Default = true,
+Callback = function(state)
+S.LootC.Name = state
+end
+})
+UIRegistry.LootCDistance = LootCSection:Toggle({
+Name = "Дистанция",
+Flag = "LootCDistance",
+Info = "Дистанция до контейнера.",
+Default = true,
+Callback = function(state)
+S.LootC.Distance = state
+end
+})
+UIRegistry.LootCBox = LootCSection:Toggle({
+Name = "Рамка вокруг контейнера",
+Flag = "LootCBox",
+Info = "Рамка вокруг контейнера.",
+Default = true,
+Callback = function(state)
+S.LootC.Box = state
+end
+})
+UIRegistry.LootCMaxDistance = LootCSection:Slider({
+Name = "Лут: Max Distance",
+Flag = "LootCMaxDistance",
+Info = "Радиус отрисовки контейнеров. По умолчанию 800 м — дальше лут всё равно не добежать взять.",
+Default = 800,
+Min = 100,
+Max = 3000,
+Decimals = 50,
+Suffix = "m",
+Callback = function(Value)
+S.LootC.MaxDistance = Value
+end
+})
+UIRegistry.LootCChams = LootCSection:Toggle({
+Name = "Чамсы контейнеров",
+Flag = "LootCChams",
+Info = "Пул из 12 Highlight'ов: подсвечиваются 12 БЛИЖАЙШИХ контейнеров. Дальний лут не подсвечивается — плата за FPS на телефоне.",
+Default = false,
+Callback = function(state)
+S.LootC.Chams = state
+journal("ЧАМСЫ КОНТЕЙНЕРОВ (пул) " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
 LootCSection:Label("Чамсы — это пул из 12 Highlight'ов: подсвечиваются 12 БЛИЖАЙШИХ моделей. Дальний лут не подсвечивается — это плата за FPS на телефоне.")
@@ -233,7 +290,7 @@ end
 journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.FurnitureChamsColor = UIRegistry.FurnitureChams:Colorpicker({
+UIRegistry.FurnitureChamsColor = fustCP(UIRegistry.FurnitureChams, {
 Flag = "FurnitureChamsColor",
 Default = Color3.fromRGB(100, 200, 255),
 Callback = function(c) FurnitureChams.Color = c end
@@ -358,42 +415,42 @@ Callback = function(v) WESP.Smooth = v end
 })
 -- ТЗ: category / custom colors — свой цвет на КАЖДУЮ категорию (лейбл
 -- с текстом категории + колорпикер справа, как в теме оформления)
-UIRegistry.WESPColorDropped = WespSection:Label("Цвет: выпавшие предметы"):Colorpicker({
+UIRegistry.WESPColorDropped = fustCP(WespSection:Label("Цвет: выпавшие предметы"), {
 Flag = "WESPColorDropped",
 Default = WESP_COLORS.Dropped,
 Callback = function(c) WESP_COLORS.Dropped = c end
 })
-UIRegistry.WESPColorHemp = WespSection:Label("Цвет: ткань/конопля"):Colorpicker({
+UIRegistry.WESPColorHemp = fustCP(WespSection:Label("Цвет: ткань/конопля"), {
 Flag = "WESPColorHemp",
 Default = WESP_COLORS.Hemp,
 Callback = function(c) WESP_COLORS.Hemp = c end
 })
-UIRegistry.WESPColorBodyBag = WespSection:Label("Цвет: мешки/трупы"):Colorpicker({
+UIRegistry.WESPColorBodyBag = fustCP(WespSection:Label("Цвет: мешки/трупы"), {
 Flag = "WESPColorBodyBag",
 Default = WESP_COLORS.BodyBag,
 Callback = function(c) WESP_COLORS.BodyBag = c end
 })
-UIRegistry.WESPColorContainer = WespSection:Label("Цвет: контейнеры"):Colorpicker({
+UIRegistry.WESPColorContainer = fustCP(WespSection:Label("Цвет: контейнеры"), {
 Flag = "WESPColorContainer",
 Default = WESP_COLORS.Container,
 Callback = function(c) WESP_COLORS.Container = c end
 })
-UIRegistry.WESPColorNode = WespSection:Label("Цвет: узлы руд"):Colorpicker({
+UIRegistry.WESPColorNode = fustCP(WespSection:Label("Цвет: узлы руд"), {
 Flag = "WESPColorNode",
 Default = WESP_COLORS.Node,
 Callback = function(c) WESP_COLORS.Node = c end
 })
-UIRegistry.WESPColorCrate = WespSection:Label("Цвет: ящики"):Colorpicker({
+UIRegistry.WESPColorCrate = fustCP(WespSection:Label("Цвет: ящики"), {
 Flag = "WESPColorCrate",
 Default = WESP_COLORS.Crate,
 Callback = function(c) WESP_COLORS.Crate = c end
 })
-UIRegistry.WESPColorBarrel = WespSection:Label("Цвет: бочки"):Colorpicker({
+UIRegistry.WESPColorBarrel = fustCP(WespSection:Label("Цвет: бочки"), {
 Flag = "WESPColorBarrel",
 Default = WESP_COLORS.Barrel,
 Callback = function(c) WESP_COLORS.Barrel = c end
 })
-UIRegistry.WESPColorSleeping = WespSection:Label("Цвет: спальники"):Colorpicker({
+UIRegistry.WESPColorSleeping = fustCP(WespSection:Label("Цвет: спальники"), {
 Flag = "WESPColorSleeping",
 Default = WESP_COLORS.Sleeping,
 Callback = function(c) WESP_COLORS.Sleeping = c end
@@ -430,7 +487,7 @@ Callback = function(state)
 S.NPC.CatGuards = state
 end
 })
-UIRegistry.NPCColorGuard = UIRegistry.NPCGuards:Colorpicker({
+UIRegistry.NPCColorGuard = fustCP(UIRegistry.NPCGuards, {
 Flag = "NPCColorGuard",
 Default = NPC_CAT_COLORS.Guard,
 Callback = function(color)
@@ -446,7 +503,7 @@ Callback = function(state)
 S.NPC.CatPeaceful = state
 end
 })
-UIRegistry.NPCColorPeaceful = UIRegistry.NPCPeaceful:Colorpicker({
+UIRegistry.NPCColorPeaceful = fustCP(UIRegistry.NPCPeaceful, {
 Flag = "NPCColorPeaceful",
 Default = NPC_CAT_COLORS.Peaceful,
 Callback = function(color)
@@ -462,7 +519,7 @@ Callback = function(state)
 S.NPC.CatAnimals = state
 end
 })
-UIRegistry.NPCColorAnimal = UIRegistry.NPCAnimals:Colorpicker({
+UIRegistry.NPCColorAnimal = fustCP(UIRegistry.NPCAnimals, {
 Flag = "NPCColorAnimal",
 Default = NPC_CAT_COLORS.Animal,
 Callback = function(color)
@@ -478,7 +535,7 @@ Callback = function(state)
 S.NPC.CatSleepers = state
 end
 })
-UIRegistry.NPCColorSleeper = UIRegistry.NPCSleepers:Colorpicker({
+UIRegistry.NPCColorSleeper = fustCP(UIRegistry.NPCSleepers, {
 Flag = "NPCColorSleeper",
 Default = NPC_CAT_COLORS.Sleeper,
 Callback = function(color)
@@ -630,10 +687,10 @@ end
 UIRegistry.NPCHitboxSize = BotHitSection:Slider({
 Name = "Размер хитбокса НПС",
 Flag = "NPCHitboxSize",
-Info = "Размер хитбокса НПС (1–8). 3–4 — баланс между наглостью и эффектом.",
+Info = "Размер хитбокса НПС. 2–8 — гарантированно рабочий диапазон; 9–30 (только тест-ветка) — эксперимент: может не примениться. 3–4 — баланс между наглостью и эффектом.",
 Default = 5,
 Min = 2,
-Max = 6,
+Max = FUST_STABLE and 6 or 30,
 Decimals = 0.5,
 Suffix = "",
 Callback = function(Value)
@@ -690,16 +747,19 @@ end
 UIRegistry.HitboxSize = HitboxSection:Slider({
 Name = "Hitbox Size",
 Flag = "HitboxSize",
-Info = "Размер хитбокса (2–6). Больше — легче попадать, но заметнее на демке/скрине.",
+Info = "Размер хитбокса. 2–8 — гарантированно рабочий диапазон; 9–30 (только тест-ветка) — эксперимент: из-за размера может не примениться. Больше — легче попадать, но заметнее на демке/скрине.",
 Default = 5,
 Min = 2,
-Max = 6,
+Max = FUST_STABLE and 6 or 30,
 Decimals = 0.5,
 Suffix = "",
 Callback = function(Value)
 S.Hitbox.Size = Value
 end
 })
+if not FUST_STABLE then -- 0.88: пометка зон (только тест-ветка)
+HitboxSection:Label("Зоны размера: 2–8 — гарантированно рабочий диапазон; 9–30 — эксперимент (из-за размера может не примениться или попадания не засчитаются). В стабильной ветке слайдер остался до 6.")
+end
 UIRegistry.HitboxTransparency = HitboxSection:Slider({
 Name = "Hitbox Transparency",
 Flag = "HitboxTransparency",
@@ -1792,14 +1852,14 @@ Aim.ShowFOV = state
 end
 })
 -- 0.56: цвета FOV-круга (оба состояния) — колорпикеры на тоггле
-UIRegistry.AimFovColorNo = UIRegistry.AimShowFOV:Colorpicker({
+UIRegistry.AimFovColorNo = fustCP(UIRegistry.AimShowFOV, {
 Flag = "AimFovColorNoTarget",
 Default = Color3.fromRGB(255, 0, 0),
 Callback = function(color)
 Aim.FovColorNoTarget = color
 end
 })
-UIRegistry.AimFovColorYes = UIRegistry.AimShowFOV:Colorpicker({
+UIRegistry.AimFovColorYes = fustCP(UIRegistry.AimShowFOV, {
 Flag = "AimFovColorTarget",
 Default = Color3.fromRGB(0, 255, 100),
 Callback = function(color)
@@ -1837,7 +1897,7 @@ Aim.ShowLine = state
 journal("ЛИНИЯ АИМА " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.AimLineColor = UIRegistry.AimShowLine:Colorpicker({
+UIRegistry.AimLineColor = fustCP(UIRegistry.AimShowLine, {
 Flag = "AimLineColor",
 Default = Color3.fromRGB(255, 255, 255),
 Callback = function(c)
@@ -2003,7 +2063,7 @@ Max = 5,
 Decimals = 0.5,
 Callback = function(v) CH.Thickness = v end
 })
-UIRegistry.CHColor = UIRegistry.CHEnabled:Colorpicker({
+UIRegistry.CHColor = fustCP(UIRegistry.CHEnabled, {
 Flag = "CHColor",
 Default = Color3.new(1, 1, 1),
 Callback = function(c) CH.Color = c end
@@ -2868,7 +2928,7 @@ pcall(InvHudApplyTransparency)
 end
 })
 -- 0.74 ТЗ 9: 4 колорпикера (фон панели / ячейки / рамка-акцент / экипированное)
-UIRegistry.InvHUDColorPanel = TargetSection:Label("Инвентарь: цвет панели"):Colorpicker({
+UIRegistry.InvHUDColorPanel = fustCP(TargetSection:Label("Инвентарь: цвет панели"), {
 Flag = "InvHUDColorPanel",
 Default = InvHUD.ColorPanel,
 Callback = function(color)
@@ -2876,7 +2936,7 @@ InvHUD.ColorPanel = color
 pcall(InvHudApplyColors)
 end
 })
-UIRegistry.InvHUDColorCell = TargetSection:Label("Инвентарь: цвет ячейки"):Colorpicker({
+UIRegistry.InvHUDColorCell = fustCP(TargetSection:Label("Инвентарь: цвет ячейки"), {
 Flag = "InvHUDColorCell",
 Default = InvHUD.ColorCell,
 Callback = function(color)
@@ -2884,7 +2944,7 @@ InvHUD.ColorCell = color
 pcall(InvHudReset)
 end
 })
-UIRegistry.InvHUDColorStroke = TargetSection:Label("Инвентарь: цвет рамки"):Colorpicker({
+UIRegistry.InvHUDColorStroke = fustCP(TargetSection:Label("Инвентарь: цвет рамки"), {
 Flag = "InvHUDColorStroke",
 Default = InvHUD.ColorStroke,
 Callback = function(color)
@@ -2892,7 +2952,7 @@ InvHUD.ColorStroke = color
 pcall(InvHudApplyColors)
 end
 })
-UIRegistry.InvHUDColorEquipped = TargetSection:Label("Инвентарь: цвет экипированного"):Colorpicker({
+UIRegistry.InvHUDColorEquipped = fustCP(TargetSection:Label("Инвентарь: цвет экипированного"), {
 Flag = "InvHUDColorEquipped",
 Default = InvHUD.ColorEquipped,
 Callback = function(color)
@@ -3349,13 +3409,13 @@ Callback = function(state)
 Hits.HM = state
 end
 })
-UIRegistry.HitsHMColor = UIRegistry.HitsHM:Colorpicker({
+UIRegistry.HitsHMColor = fustCP(UIRegistry.HitsHM, {
 Flag = "HitsHMColor",
 Default = Color3.new(1, 1, 1),
 Callback = function(c) Hits.HMColor = c end
 })
 -- 0.78 ТЗ 15: цвет убийства (поле было зашито — теперь настраивается)
-UIRegistry.HitsHMKillColor = HitsSection:Label("Хитмаркер: цвет убийства"):Colorpicker({
+UIRegistry.HitsHMKillColor = fustCP(HitsSection:Label("Хитмаркер: цвет убийства"), {
 Flag = "HitsHMKillColor",
 Default = Hits.KillColor,
 Callback = function(c) Hits.KillColor = c end
@@ -3512,7 +3572,7 @@ Hits.KillFlash = state
 journal("ХИТЫ: ВСПЫШКА " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.HitsFlashColor = HitsSection:Label("Вспышка: цвет"):Colorpicker({
+UIRegistry.HitsFlashColor = fustCP(HitsSection:Label("Вспышка: цвет"), {
 Flag = "HitsFlashColor",
 Default = Hits.FlashColor,
 Callback = function(c) Hits.FlashColor = c end
@@ -4035,40 +4095,4 @@ dyaw = math.asin(math.clamp(cross / hh, -1, 1))
 end
 if AntiShake.Oscillation and not aimBusy then
 local bandP = math.abs(dp) > 0.0001 and math.abs(dp) < math.rad(2.5)
-local bandY = math.abs(dyaw) > 0.0001 and math.abs(dyaw) < math.rad(2.5)
-local flipP = bandP and AS_LastDp ~= nil and math.abs(AS_LastDp) < math.rad(2.5) and ((dp > 0) ~= (AS_LastDp > 0))
-local flipY = bandY and AS_LastDy ~= nil and math.abs(AS_LastDy) < math.rad(2.5) and ((dyaw > 0) ~= (AS_LastDy > 0))
-if flipP then
-AS_PitchFlips = AS_PitchFlips + 1
-else
-AS_PitchFlips = 0
-end
-if flipY then
-AS_YawFlips = AS_YawFlips + 1
-else
-AS_YawFlips = 0
-end
-if (flipP or flipY) and firing then
-if not AS_AnchorLook then
-local back = cf
-if bandP then
-back = back * CFrame.Angles(-dp, 0, 0)
-end
-if bandY then
-back = back * CFrame.Angles(0, -dyaw, 0)
-end
-AS_AnchorLook = back.LookVector
-end
-AS_LastShakeAt = now
-FUST_FireUntil = math.max(FUST_FireUntil, now + 0.2)
-elseif not bandP and not bandY then
-if now - AS_LastShakeAt > 0.25 then
-AS_AnchorLook = nil
-end
-end
-if AS_AnchorLook and math.abs(AS_AnchorLook.Y) < 0.999 then
-local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
-if dotAng > math.rad(6) then
-AS_AnchorLook = nil
-elseif dotAng > 0.0006 then
-local target = CFrame.lookAt(cf.Position, cf.Pos
+local bandY = math.abs(dyaw) > 0.0001 and math.abs(dyaw) <

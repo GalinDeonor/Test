@@ -1,4 +1,40 @@
-ition + AS_AnchorLook)
+ math.rad(2.5)
+local flipP = bandP and AS_LastDp ~= nil and math.abs(AS_LastDp) < math.rad(2.5) and ((dp > 0) ~= (AS_LastDp > 0))
+local flipY = bandY and AS_LastDy ~= nil and math.abs(AS_LastDy) < math.rad(2.5) and ((dyaw > 0) ~= (AS_LastDy > 0))
+if flipP then
+AS_PitchFlips = AS_PitchFlips + 1
+else
+AS_PitchFlips = 0
+end
+if flipY then
+AS_YawFlips = AS_YawFlips + 1
+else
+AS_YawFlips = 0
+end
+if (flipP or flipY) and firing then
+if not AS_AnchorLook then
+local back = cf
+if bandP then
+back = back * CFrame.Angles(-dp, 0, 0)
+end
+if bandY then
+back = back * CFrame.Angles(0, -dyaw, 0)
+end
+AS_AnchorLook = back.LookVector
+end
+AS_LastShakeAt = now
+FUST_FireUntil = math.max(FUST_FireUntil, now + 0.2)
+elseif not bandP and not bandY then
+if now - AS_LastShakeAt > 0.25 then
+AS_AnchorLook = nil
+end
+end
+if AS_AnchorLook and math.abs(AS_AnchorLook.Y) < 0.999 then
+local dotAng = math.acos(math.clamp(cf.LookVector:Dot(AS_AnchorLook), -1, 1))
+if dotAng > math.rad(6) then
+AS_AnchorLook = nil
+elseif dotAng > 0.0006 then
+local target = CFrame.lookAt(cf.Position, cf.Position + AS_AnchorLook)
 camera.CFrame = cf:Lerp(target, 0.55)
 end
 end
@@ -5048,4 +5084,20 @@ end)
 end)
 -- ЕДИНЫЙ ЦИКЛ 0.70 EXTRA: RenderStepped без task.wait, гвард сессии,
 -- лайт-троттл на LAY (4 Гц). 0.71: скан ресурсов ВЫНЕСЕН в фоновый
--- resScanLoop (L-03) — в кадре т�
+-- resScanLoop (L-03) — в кадре только лёгкая отрисовка.
+extraConn = Library:Connect(RunService.RenderStepped, function()
+if getgenv().FUST_SESSION ~= FUST_SESSION then
+if extraConn then
+pcall(function() extraConn:Disconnect() end)
+end
+return
+end
+pcall(trUpdate)
+pcall(layUpdate)
+pcall(seUpdate)
+pcall(resUpdate)
+pcall(wespUpdate) -- 0.73: World ESP (ТЗ 5) — только отрисовка, скан в фоне
+end)
+getgenv().FUST_ExtraCleanup = function()
+TR.Enabled = false
+LAY.Enabled =

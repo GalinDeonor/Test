@@ -1,8 +1,44 @@
 --[[
-    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.86 XENO (красно-чёрная)
+    ПЬЯНЫЙ ПЕТУХ — FUST Survival 0.88 XENO (красно-чёрная)
     Скрипт сделан на основе скрипта VOMAGLA (подход к трассерам
     пуль и ESP взят оттуда, спасибо автору VOMAGLA).
 
+    НОВОЕ В 0.88 — ХИТБОКСЫ ДО 30 В ТЕСТ-ВЕТКЕ (срочный заказ «увеличить
+    хитбоксы до возможных 8 точно рабочих и 30, которые из-за размеров
+    возможно не будут работать»):
+    • Слайдер «Hitbox Size» (игроки) и «Размер хитбокса НПС» (боты) в
+      ТЕСТ-ветке теперь до 30 (шаг 0.5). В стабильной ветке — как было
+      (слайдер до 6, жёсткий clamp 2..8).
+    • Зоны: 2–8 — гарантированно рабочий диапазон; 9–30 — эксперимент:
+      из-за размера root-парта движок/сервер может не применить размер
+      или не засчитать попадание. Под слайдером Hitbox Size добавлена
+      пометка зон (видна только в тест-ветке).
+    • Конфиг, сохранённый с размером >8, в стабильной ветке сам
+      ужимается слайдером до 6, в тест-ветке применяется как есть.
+
+    НОВОЕ В 0.87 — ФИКС СТАБИЛЬНОЙ ВЕТКИ + ХОДЬБА ПОСЛЕ РЕСПАВНА:
+    (E-31v2) КРАШ СТАБИЛЬНОЙ ВЕТКИ «attempt to index nil with
+    'Colorpicker'» (Fust:8836, красное окно у юзера). Причина: no-op секция
+    FUST_DUMMY была setmetatable-обёрткой — в Xeno первый вызов метода на
+    ней возвращал nil → падал ПЕРВЫЙ колорпикер исключённой секции («Пули»).
+    Теперь FUST_DUMMY — явная таблица методов (никакой метамагии), плюс все
+    73 вызова «:Colorpicker» идут через nil-safe хелпер fustCP с pcall —
+    даже повреждённая конфигурация не роняет запуск.
+    (E-33) Окно ошибки всегда называло версию «0.60» — зашитая строка с
+    2023 года. Теперь версия динамическая (FUST_VERSION), в окне — правда.
+    (E-29v3) ХОДЬБА ПОСЛЕ РЕСПАВНА: клинап 0.86 был БЕЗУСЛОВНЫМ (controls:
+    Enable + MouseBehavior + CameraType на каждом респавне) — в новой игре
+    (Rost v2.0.5) он сам сбивал кастомный респавн. Теперь тяжёлые операции
+    делаются ТОЛЬКО если фрикам реально был включён (флаг FUST_FreeCamActive),
+    лёгкое снятие нашего CAS-бинда — всегда; контрольные точки 0.1/1/3 с.
+    (E-34) Автозагрузка конфига больше НЕ включает пули/сайлент/фрикам —
+    сохранённые ВКЛ тумблеры вырубаются до применения (безопасный старт).
+    (E-35) Фатальный краш запуска теперь полностью выгружает чит
+    (FUST_Deactivate) после показа окна ошибки — полу-загруженный чит
+    больше не остаётся жить в игре и не ломает ходьбу.
+    Universal-лоадер: сбрасывает FUST_FORCE_STABLE=false перед запуском
+    (getgenv персистентна: раньше после stable-запуска «тестовая» ссылка
+    молча запускала стабильную ветку до конца сессии).
     НОВОЕ В 0.49 — ОТКАТ НА СТАБИЛЬНУЮ БАЗУ, ОСТАВЛЕНА ТОЛЬКО АВТО-СТРЕЛЬБА:
     • База — СТАБИЛЬНАЯ 0.39 (та, что работала ДО партии изменений,
       после которой начались зависания игры). Все остальные «новые
@@ -1428,7 +1464,7 @@
     19. Аимбот: камера-лок, Smooth, предикт, FOV-круг, стены/команда.
     20. GUI в CoreGui, лог запуска [FUST] 1/4...4/4.
 ]]
-print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.86 XENO (красно-чёрная)...")
+print("[FUST] 1/4: запуск скрипта «Пьяный Петух» 0.88 XENO (красно-чёрная)...")
 
 -- 0.39: БЕЗОПАСНАЯ ЗАГРУЗКА — экран петуха с анимацией пока скрипт проверяет детект-риски
 LoadScreenEnabled = true -- можно отключить в настройках после первого запуска
@@ -1476,7 +1512,7 @@ title.BackgroundTransparency = 1
 title.Font = Enum.Font.GothamBold
 title.TextSize = 22
 title.TextColor3 = Color3.fromRGB(255, 45, 45)
-title.Text = "ПЬЯНЫЙ ПЕТУХ 0.86"
+title.Text = "ПЬЯНЫЙ ПЕТУХ 0.87"
 title.Parent = bg
 -- прогресс-бар фон
 local barBg = Instance.new("Frame")
@@ -1573,7 +1609,7 @@ table.insert(loadScreenDetected, shp and "sethiddenproperty: OK (для NoGrass)
 -- RequestStreamAroundAsync: легитимный API, низкий риск
 table.insert(loadScreenDetected, "RequestStreamAroundAsync: легитимный API")
 -- root.Size изменение (хитбоксы): сервер видит через raycast hit detection
-table.insert(loadScreenDetected, "Hitbox.Size: серверный raycast видит — используем clamp 2..8")
+table.insert(loadScreenDetected, "Hitbox.Size: серверный raycast видит — clamp 2..8 (тест-ветка 0.88: слайдер до 30, выше 8 — на свой риск)")
 -- camera.CFrame = (evil aim): сервер видит через Mouse.Hit сравнение
 table.insert(loadScreenDetected, "camera.CFrame: используем лерп (не мгновенно)")
 end)
@@ -1717,12 +1753,56 @@ getgenv().FUST_SESSION = FUST_SESSION
 --   обычный лоадер       → тестовая (все функции)
 --   FUST_loader_stable   → стабильная (ESP + боты + аимбот, без хуков)
 local FUST_STABLE = (getgenv().FUST_FORCE_STABLE == true)
+-- 0.87 E-33: версия в ОДНОМ месте (окно ошибки читает getgenv().FUST_VERSION,
+-- чтобы даже при краше показывать настоящую версию, а не зашитую «0.60»).
+FUST_VERSION = "0.88"
+getgenv().FUST_VERSION = FUST_VERSION
 print("[FUST] Ветка: " .. (FUST_STABLE and "СТАБИЛЬНАЯ (ESP+NPC+Аимбот)" or "ОСНОВНАЯ/тест (все функции)"))
 
--- 0.85: FUST_DUMMY — no-op section для исключённых фич в стабильной ветке.
--- Любой вызов метода возвращает сам dummy (chainable, ничего не делает).
--- UIRegistry.SomeFlag = FUST_DUMMY → потом Set/Get/etc не падают.
-local FUST_DUMMY = setmetatable({}, {__index = function() return function() return FUST_DUMMY end end})
+-- 0.87 E-31v2: FUST_DUMMY — ЯВНАЯ таблица методов, БЕЗ метамагии.
+-- В 0.85-0.86 dummy был setmetatable-обёрткой ({__index = function() ...}):
+-- в Xeno первый же вызов «FUST_DUMMY:Toggle({...})» возвращал nil вместо
+-- dummy → в стабильной ветке падало «attempt to index nil with
+-- 'Colorpicker'» (Fust:8836, скрин юзера). Теперь все методы — обычные
+-- поля-функции, возвращающие сам dummy: работает в любом экзекуторе.
+local FUST_DUMMY = {}
+local function fustDummyRet()
+return FUST_DUMMY
+end
+FUST_DUMMY.Toggle = fustDummyRet
+FUST_DUMMY.Slider = fustDummyRet
+FUST_DUMMY.Dropdown = fustDummyRet
+FUST_DUMMY.Textbox = fustDummyRet
+FUST_DUMMY.Label = fustDummyRet
+FUST_DUMMY.Button = fustDummyRet
+FUST_DUMMY.Colorpicker = fustDummyRet
+FUST_DUMMY.Keybind = fustDummyRet
+FUST_DUMMY.Section = fustDummyRet
+FUST_DUMMY.Page = fustDummyRet
+FUST_DUMMY.AddToTheme = fustDummyRet
+FUST_DUMMY.Connect = fustDummyRet
+FUST_DUMMY.Add = fustDummyRet
+FUST_DUMMY.DropdownAdd = fustDummyRet
+FUST_DUMMY.SetText = function() end
+FUST_DUMMY.Set = function() end
+FUST_DUMMY.Get = function() return nil end
+FUST_DUMMY.SetVisibility = function() end
+FUST_DUMMY.DropdownSet = function() end
+FUST_DUMMY.WheelStep = function() end
+FUST_DUMMY.HookParent = function() end
+FUST_DUMMY.Instance = nil -- 0.87: явный nil (у метатабельной версии .Instance был ФУНКЦИЕЙ)
+-- 0.87 E-31v2: nil-safe колорпикер. ВСЕ вызовы колорпикеров ниже по файлу
+-- переведены на «fustCP(объект, {...})»: если объект не создан (упавший
+-- uiStep) или это dummy — ничего не падает, чит стартует.
+local function fustCP(obj, data)
+if type(obj) == "table" and type(obj.Colorpicker) == "function" then
+local ok, res = pcall(obj.Colorpicker, obj, data)
+if ok then
+return res
+end
+end
+return FUST_DUMMY
+end
 
 -- ===== 0.86 E-32: АВТО ТИМ-ЧЕК (везде) =====
 -- Заказ: «добавь везде авто тим чек, который работает так же не только
@@ -1846,7 +1926,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.86 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.88 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -2448,8 +2528,11 @@ end
 end)
 end
 Library.AddToTheme = function(self, Item, Properties)
-if type(Item) == "table" then
-Item = Item.Instance or Item
+-- 0.87: вытаскиваем userdata только при честном типе. Real: обёртка
+-- Instances:Create держит Instance=userdata → как раньше. Моки и dummy
+-- (Instance=nil/функция/таблица) не распаковываются — безопасно.
+if type(Item) == "table" and type(Item.Instance) == "userdata" then
+Item = Item.Instance
 end
 local ThemeData = {
 Item = Item,
@@ -5785,7 +5868,7 @@ Library:SetPanelTransparency(v)
 end
 })
 for Index, Value in Library.Theme do
-ThemingSection:Label(Index):Colorpicker({
+fustCP(ThemingSection:Label(Index), {
 Flag = Index.."_ThemingThing",
 Default = Value,
 Alpha = 0,
@@ -7560,6 +7643,7 @@ startFreecam()
 if renderConnection then
 -- старт удался
 fcActive = true
+getgenv().FUST_FreeCamActive = true -- 0.87 E-29v3: для условного респавн-клинапа
 FreeCam.Enabled = true
 toggleBtn.Text = "CAM: ON"
 flyBtn.Text = "FLY: ON" -- 0.55: синхронизация кнопки FLY в меню
@@ -7573,6 +7657,7 @@ journal("ФРИКАМ: не смог включиться (нет персона
 end
 else
 fcActive = false
+getgenv().FUST_FreeCamActive = false -- 0.87 E-29v3
 FreeCam.Enabled = false
 stopFreecam()
 toggleBtn.Text = "CAM: OFF"
@@ -7686,55 +7771,60 @@ end
 -- и восстанавливает controls/TouchGui/Backpack — независимо от того,
 -- был ли фрикам активен (безопасно: pcall на каждый вызов).
 pcall(function()
+-- 0.87 E-29v3: клинап стал УСЛОВНЫМ. Безусловный вариант 0.86 (controls:
+-- Enable / MouseBehavior / CameraType при КАЖДОМ респавне) конфликтовал с
+-- кастомным респавном новой игры (Rost v2.0.5): наша «помощь» на 0.1с после
+-- CharacterAdded сбивала инициализацию персонажа игрой — и получался как раз
+-- баг «после респавна не можешь ходить». Теперь тяжёлые операции делаются
+-- ТОЛЬКО если фрикам реально был включён (глобальный флаг FUST_FreeCamActive
+-- ставится startFreecam/stopFreecam), а лёгкое снятие НАШЕГО CAS-бинда
+-- (безвредно, бинд наш) — всегда. Плюс три контрольные точки (0.1/1/3 с):
+-- если игра перевыставляет свои состояния позже — финальная точка победит.
 local function fustCleanupOnRespawn()
--- 0.86 E-29v2: правильный клинап — через getgenv().FUST_FreeCamCleanup
--- (настоящие замыкания фрикама: fcSetEnabledInner(false) → stopFreecam()
--- → FC_CAS:UnbindAction + controls:Enable() + TouchGui + CameraType).
--- Старый код ссылался на fcActive/controls/fcSetEnabledInner ГЛОБАЛЬНО —
--- они nil на верхнем уровне (локали pcall-блока) → клинап не работал!
-if type(getgenv().FUST_FreeCamCleanup) == "function" then
+local fcWasActive = (getgenv().FUST_FreeCamActive == true)
+if fcWasActive and type(getgenv().FUST_FreeCamCleanup) == "function" then
 pcall(getgenv().FUST_FreeCamCleanup)
 end
--- 0.86: прямое снятие CAS-бинда (не зависит от замыканий фрикама)
+-- лёгкое: снимаем НАШ CAS-бинд (безопасен всегда — он только наш)
 pcall(function()
 game:GetService("ContextActionService"):UnbindAction("FUSTFreecamKeySink")
 end)
--- 0.86: controls:Enable() через глобальный хук (регистрируется в pcall-блоке фрикама)
+-- тяжёлое: только если фрикам был активен (иначе НЕ трогаем игру!)
+if fcWasActive then
 if type(getgenv().FUST_FcControlsEnable) == "function" then
 pcall(getgenv().FUST_FcControlsEnable)
 end
--- 3. Восстанавливаем TouchGui (мобильный джойстик)
 pcall(function()
 local touchGui = LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
 if touchGui then touchGui.Enabled = true end
 end)
--- 4. Восстанавливаем Backpack core GUI
 pcall(function()
 game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
 end)
--- 5. Восстанавливаем MouseBehavior на ПК (если фрикам поставил LockCenter)
 pcall(function()
 if UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled then
 UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 end
 end)
--- 6. Восстанавливаем CameraType (если фрикам оставил Scriptable)
 pcall(function()
 local cam = Workspace.CurrentCamera
 if cam and cam.CameraType == Enum.CameraType.Scriptable then
 cam.CameraType = Enum.CameraType.Custom
 end
 end)
+getgenv().FUST_FreeCamActive = false
 end
--- Слушаем КАЖДЫЙ респавн (новый персонаж)
+end
+-- Слушаем КАЖДЫЙ респавн (новый персонаж): три контрольные точки
 LocalPlayer.CharacterAdded:Connect(function()
-task.delay(0.1, fustCleanupOnRespawn) -- лёгкая задержка: пусть персонаж инициализируется
+task.delay(0.1, fustCleanupOnRespawn)
+task.delay(1, fustCleanupOnRespawn)
+task.delay(3, fustCleanupOnRespawn)
 end)
--- Также чистим сразу для текущего персонажа (на случай если скрипт запущен после смерти)
 if LocalPlayer.Character then
 task.delay(0.1, fustCleanupOnRespawn)
 end
-journal("0.85 E-29: CharacterAdded cleanup listener установлен (фикс ходьбы после респавна)")
+journal("0.87 E-29v3: условный респавн-клинап (тяжёлое — только после фрикама) установлен")
 end)
 -- ─── 0.81 FORWARD-DECLARATIONS (фикс краша «ColorLooking») ──────────────────
 -- В 0.80 (и ранее — в 0.60 на скрине пользователя) был БАГ E-21: конфиг-
@@ -8392,7 +8482,7 @@ Callback = function(state)
 S.ESP.Box = state
 end
 })
-UIRegistry.ESPBoxColor = UIRegistry.ESPBox:Colorpicker({
+UIRegistry.ESPBoxColor = fustCP(UIRegistry.ESPBox, {
 Flag = "ESPBoxColor",
 Default = S.ESPColors.Box,
 Callback = function(color)
@@ -8452,7 +8542,7 @@ end
 })
 -- 0.39: цвет предмета в руках
 ESPItemColor = Color3.fromRGB(255, 215, 90)
-UIRegistry.ESPItemColor = UIRegistry.ESPItem:Colorpicker({
+UIRegistry.ESPItemColor = fustCP(UIRegistry.ESPItem, {
 Name = "Цвет предмета в руках",
 Flag = "ESPItemColor",
 Default = ESPItemColor,
@@ -8631,7 +8721,7 @@ S.ESP.IgnoreDowned = state
 end
 })
 -- 0.80 ТЗ 4: отдельные цвета ник/дистанция/скелет/цифры ХП
-UIRegistry.ESPColorName = UIRegistry.ESPName:Colorpicker({
+UIRegistry.ESPColorName = fustCP(UIRegistry.ESPName, {
 Flag = "ESPColorName",
 Name = "Цвет ника",
 Default = S.ESPColors.Name,
@@ -8639,7 +8729,7 @@ Callback = function(c)
 S.ESPColors.Name = c
 end
 })
-UIRegistry.ESPColorDistance = UIRegistry.ESPDistance:Colorpicker({
+UIRegistry.ESPColorDistance = fustCP(UIRegistry.ESPDistance, {
 Flag = "ESPColorDistance",
 Name = "Цвет дистанции",
 Default = S.ESPColors.Distance,
@@ -8647,7 +8737,7 @@ Callback = function(c)
 S.ESPColors.Distance = c
 end
 })
-UIRegistry.ESPColorSkeleton = UIRegistry.ESPSkeleton:Colorpicker({
+UIRegistry.ESPColorSkeleton = fustCP(UIRegistry.ESPSkeleton, {
 Flag = "ESPColorSkeleton",
 Name = "Цвет скелета",
 Default = S.ESPColors.Skeleton,
@@ -8669,7 +8759,7 @@ S.ESPColors.Health = nil
 end
 end
 })
-UIRegistry.ESPColorHealth = UIRegistry.ESPHealthTextColor:Colorpicker({
+UIRegistry.ESPColorHealth = fustCP(UIRegistry.ESPHealthTextColor, {
 Flag = "ESPColorHealth",
 Name = "Цвет цифр ХП",
 Default = Color3.fromRGB(255, 255, 255),
@@ -8833,7 +8923,7 @@ S.Bullets.TeamCheck = state
 journal("ТИМ ЧЕК ПУЛЬ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.BulletsColor = UIRegistry.BulletsEnabled:Colorpicker({
+UIRegistry.BulletsColor = fustCP(UIRegistry.BulletsEnabled, {
 Flag = "BulletsColor",
 Default = Color3.new(1, 1, 1),
 Callback = function(c) S.Bullets.Color = c end
@@ -8848,12 +8938,12 @@ Info = "ВКЛ: трейсер красится градиентом от StartC
 Default = false,
 Callback = function(state) S.Bullets.Gradient = state end
 })
-UIRegistry.BulletsStartColor = BulletsSection:Label("Цвет: старт"):Colorpicker({
+UIRegistry.BulletsStartColor = fustCP(BulletsSection:Label("Цвет: старт"), {
 Flag = "BulletsStartColor",
 Default = S.Bullets.StartColor,
 Callback = function(c) S.Bullets.StartColor = c end
 })
-UIRegistry.BulletsEndColor = BulletsSection:Label("Цвет: конец"):Colorpicker({
+UIRegistry.BulletsEndColor = fustCP(BulletsSection:Label("Цвет: конец"), {
 Flag = "BulletsEndColor",
 Default = S.Bullets.EndColor,
 Callback = function(c) S.Bullets.EndColor = c end
@@ -9019,7 +9109,7 @@ Decimals = 1,
 Suffix = "px",
 Callback = function(v) S.Bullets.ImpactSize = v end
 })
-UIRegistry.BulletsImpactColor = BulletsSection:Label("Импакт: цвет"):Colorpicker({
+UIRegistry.BulletsImpactColor = fustCP(BulletsSection:Label("Импакт: цвет"), {
 Flag = "BulletsImpactColor",
 Default = S.Bullets.ImpactColor,
 Callback = function(c) S.Bullets.ImpactColor = c end
@@ -9231,21 +9321,21 @@ radarApplyStyle()
 end
 })
 -- цвета радара — колорпикеры на главном тумблере (как у ESP)
-UIRegistry.RadarColorPl = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorPl = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorPlayers",
 Default = Color3.fromRGB(255, 170, 40),
 Callback = function(c)
 RD.ColorPl = c
 end
 })
-UIRegistry.RadarColorNPC = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorNPC = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorNPC",
 Default = Color3.fromRGB(120, 200, 120),
 Callback = function(c)
 RD.ColorNPC = c
 end
 })
-UIRegistry.RadarColorLoot = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorLoot = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorLoot",
 Default = Color3.fromRGB(95, 190, 255),
 Callback = function(c)
@@ -9255,7 +9345,7 @@ end
 -- 0.84: цвета по командам (заказ: «я зеленый, тимейты темно-зеленые,
 -- враги красные»). Self — стрелка в центре; Team — тимейты (видны
 -- только если тумблер «показывать тиммейтов» вкл); Enemy — враги.
-UIRegistry.RadarColorSelf = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorSelf = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorSelf",
 Name = "Радар: цвет СЕБЯ (стрелка в центре)",
 Default = Color3.fromRGB(80, 220, 80),
@@ -9264,7 +9354,7 @@ RD.ColorSelf = c
 radarApplyStyle()
 end
 })
-UIRegistry.RadarColorTeam = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorTeam = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorTeam",
 Name = "Радар: цвет тиммейтов",
 Default = Color3.fromRGB(40, 130, 70),
@@ -9272,7 +9362,7 @@ Callback = function(c)
 RD.ColorTeam = c
 end
 })
-UIRegistry.RadarColorEnemy = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorEnemy = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorEnemy",
 Name = "Радар: цвет врагов",
 Default = Color3.fromRGB(255, 60, 60),
@@ -9282,7 +9372,7 @@ end
 })
 -- 0.80 ТЗ 8: цвета маркеров ресурсов ПО КАТЕГОРИЯМ (кактусы/трупы без
 -- своего цвета -> цвет «прочие ресурсы»)
-UIRegistry.RadarColorRes = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorRes = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorRes",
 Name = "Радар: цвет прочих ресурсов",
 Default = Color3.fromRGB(170, 170, 170),
@@ -9290,7 +9380,7 @@ Callback = function(c)
 RD.ColorRes = c
 end
 })
-UIRegistry.RadarColorStone = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorStone = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorStone",
 Name = "Радар: цвет камня",
 Default = Color3.fromRGB(170, 170, 170),
@@ -9298,7 +9388,7 @@ Callback = function(c)
 RD.ColorStone = c
 end
 })
-UIRegistry.RadarColorMetal = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorMetal = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorMetal",
 Name = "Радар: цвет металла",
 Default = Color3.fromRGB(150, 200, 230),
@@ -9306,7 +9396,7 @@ Callback = function(c)
 RD.ColorMetal = c
 end
 })
-UIRegistry.RadarColorSulfur = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorSulfur = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorSulfur",
 Name = "Радар: цвет серы",
 Default = Color3.fromRGB(255, 230, 90),
@@ -9314,7 +9404,7 @@ Callback = function(c)
 RD.ColorSulfur = c
 end
 })
-UIRegistry.RadarColorTrees = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorTrees = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorTrees",
 Name = "Радар: цвет деревьев",
 Default = Color3.fromRGB(120, 255, 120),
@@ -9322,7 +9412,7 @@ Callback = function(c)
 RD.ColorTrees = c
 end
 })
-UIRegistry.RadarColorBg = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorBg = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorBg",
 Default = Color3.fromRGB(10, 10, 14),
 Callback = function(c)
@@ -9330,7 +9420,7 @@ RD.ColorBg = c
 radarApplyStyle()
 end
 })
-UIRegistry.RadarColorBorder = UIRegistry.RadarEnabled:Colorpicker({
+UIRegistry.RadarColorBorder = fustCP(UIRegistry.RadarEnabled, {
 Flag = "RadarColorBorder",
 Default = Color3.fromRGB(255, 170, 40),
 Callback = function(c)
@@ -9349,7 +9439,7 @@ OSA.Enabled = state
 journal("СТРЕЛКИ ЗА ЭКРАНОМ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.OsaColor = UIRegistry.OsaEnabled:Colorpicker({
+UIRegistry.OsaColor = fustCP(UIRegistry.OsaEnabled, {
 Flag = "OsaColor",
 Default = Color3.fromRGB(255, 70, 70),
 Callback = function(c)
@@ -9452,7 +9542,7 @@ Max = 8,
 Decimals = 0.1,
 Callback = function(v) TR.RainbowSpeed = v end
 })
-UIRegistry.TracersColor = UIRegistry.TracersEnabled:Colorpicker({
+UIRegistry.TracersColor = fustCP(UIRegistry.TracersEnabled, {
 Flag = "TracersColor",
 Default = Color3.fromRGB(255, 80, 80),
 Callback = function(c) TR.Color = c end
@@ -9515,17 +9605,17 @@ LAY.VisOnly = state
 journal("LOOKING AT YOU: ТОЛЬКО ВИДИМЫЕ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.LayColorLooking = LaySection:Label("Цвет: смотрит"):Colorpicker({
+UIRegistry.LayColorLooking = fustCP(LaySection:Label("Цвет: смотрит"), {
 Flag = "LayColorLooking",
 Default = LAY.ColorLooking,
 Callback = function(c) LAY.ColorLooking = c end
 })
-UIRegistry.LayColorMaybe = LaySection:Label("Цвет: возможно"):Colorpicker({
+UIRegistry.LayColorMaybe = fustCP(LaySection:Label("Цвет: возможно"), {
 Flag = "LayColorMaybe",
 Default = LAY.ColorMaybe,
 Callback = function(c) LAY.ColorMaybe = c end
 })
-UIRegistry.LayColorNot = LaySection:Label("Цвет: не смотрит"):Colorpicker({
+UIRegistry.LayColorNot = fustCP(LaySection:Label("Цвет: не смотрит"), {
 Flag = "LayColorNot",
 Default = LAY.ColorNot,
 Callback = function(c) LAY.ColorNot = c end
@@ -9597,32 +9687,32 @@ Callback = function(v) SE.Transparency = v end
 })
 -- 6 отдельных колорпикеров (пункт ТЗ «Separate colors"). Паттерн как у LAY:
 -- Section:Label("имя"):Colorpicker — НЕ Section:Colorpicker (грабли 0.74)
-UIRegistry.SelfEspColorBox = SelfEspSection:Label("Цвет: бокс"):Colorpicker({
+UIRegistry.SelfEspColorBox = fustCP(SelfEspSection:Label("Цвет: бокс"), {
 Flag = "SelfEspColorBox",
 Default = SE.ColorBox,
 Callback = function(c) SE.ColorBox = c end
 })
-UIRegistry.SelfEspColorName = SelfEspSection:Label("Цвет: ник"):Colorpicker({
+UIRegistry.SelfEspColorName = fustCP(SelfEspSection:Label("Цвет: ник"), {
 Flag = "SelfEspColorName",
 Default = SE.ColorName,
 Callback = function(c) SE.ColorName = c end
 })
-UIRegistry.SelfEspColorHealth = SelfEspSection:Label("Цвет: ХП"):Colorpicker({
+UIRegistry.SelfEspColorHealth = fustCP(SelfEspSection:Label("Цвет: ХП"), {
 Flag = "SelfEspColorHealth",
 Default = SE.ColorHealth,
 Callback = function(c) SE.ColorHealth = c end
 })
-UIRegistry.SelfEspColorTracer = SelfEspSection:Label("Цвет: трассер"):Colorpicker({
+UIRegistry.SelfEspColorTracer = fustCP(SelfEspSection:Label("Цвет: трассер"), {
 Flag = "SelfEspColorTracer",
 Default = SE.ColorTracer,
 Callback = function(c) SE.ColorTracer = c end
 })
-UIRegistry.SelfEspColorChams = SelfEspSection:Label("Цвет: чамс"):Colorpicker({
+UIRegistry.SelfEspColorChams = fustCP(SelfEspSection:Label("Цвет: чамс"), {
 Flag = "SelfEspColorChams",
 Default = SE.ColorChams,
 Callback = function(c) SE.ColorChams = c end
 })
-UIRegistry.SelfEspColorSkeleton = SelfEspSection:Label("Цвет: скелет"):Colorpicker({
+UIRegistry.SelfEspColorSkeleton = fustCP(SelfEspSection:Label("Цвет: скелет"), {
 Flag = "SelfEspColorSkeleton",
 Default = SE.ColorSkeleton,
 Callback = function(c) SE.ColorSkeleton = c end
@@ -9749,37 +9839,37 @@ Decimals = 1,
 Callback = function(v) RES.TextSize = v end
 })
 -- 0.80 ТЗ 6: индивидуальные цвета 6 категорий (одного общего больше нет)
-UIRegistry.ResColorStone = UIRegistry.ResEnabled:Colorpicker({
+UIRegistry.ResColorStone = fustCP(UIRegistry.ResEnabled, {
 Flag = "ResColorStone",
 Name = "Цвет: камень",
 Default = RES_COLORS.Stone,
 Callback = function(c) RES_COLORS.Stone = c end
 })
-UIRegistry.ResColorMetal = UIRegistry.ResEnabled:Colorpicker({
+UIRegistry.ResColorMetal = fustCP(UIRegistry.ResEnabled, {
 Flag = "ResColorMetal",
 Name = "Цвет: металл",
 Default = RES_COLORS.Metal,
 Callback = function(c) RES_COLORS.Metal = c end
 })
-UIRegistry.ResColorSulfur = UIRegistry.ResEnabled:Colorpicker({
+UIRegistry.ResColorSulfur = fustCP(UIRegistry.ResEnabled, {
 Flag = "ResColorSulfur",
 Name = "Цвет: сера",
 Default = RES_COLORS.Sulfur,
 Callback = function(c) RES_COLORS.Sulfur = c end
 })
-UIRegistry.ResColorTrees = UIRegistry.ResEnabled:Colorpicker({
+UIRegistry.ResColorTrees = fustCP(UIRegistry.ResEnabled, {
 Flag = "ResColorTrees",
 Name = "Цвет: деревья",
 Default = RES_COLORS.Trees,
 Callback = function(c) RES_COLORS.Trees = c end
 })
-UIRegistry.ResColorCactus = UIRegistry.ResEnabled:Colorpicker({
+UIRegistry.ResColorCactus = fustCP(UIRegistry.ResEnabled, {
 Flag = "ResColorCactus",
 Name = "Цвет: кактусы",
 Default = RES_COLORS.Cactus,
 Callback = function(c) RES_COLORS.Cactus = c end
 })
-UIRegistry.ResColorCorpses = UIRegistry.ResEnabled:Colorpicker({
+UIRegistry.ResColorCorpses = fustCP(UIRegistry.ResEnabled, {
 Flag = "ResColorCorpses",
 Name = "Цвет: трупы",
 Default = RES_COLORS.Corpses,
@@ -9822,12 +9912,12 @@ Max = 1,
 Decimals = 0.05,
 Callback = function(v) WC.Transparency = v end
 })
-UIRegistry.WCColorSelf = WeaponChamsSection:Label("Цвет: своё оружие"):Colorpicker({
+UIRegistry.WCColorSelf = fustCP(WeaponChamsSection:Label("Цвет: своё оружие"), {
 Flag = "WCColorSelf",
 Default = WC.ColorSelf,
 Callback = function(c) WC.ColorSelf = c end
 })
-UIRegistry.WCColorEnemy = WeaponChamsSection:Label("Цвет: оружие врагов"):Colorpicker({
+UIRegistry.WCColorEnemy = fustCP(WeaponChamsSection:Label("Цвет: оружие врагов"), {
 Flag = "WCColorEnemy",
 Default = WC.ColorEnemy,
 Callback = function(c) WC.ColorEnemy = c end
@@ -10408,7 +10498,7 @@ hudApplyStyle()
 end
 })
 -- 0.39: HUDCorner dropdown убран — теперь drag + colorpickers
-UIRegistry.HUDBgColor = UIRegistry.HUDEnabled:Colorpicker({
+UIRegistry.HUDBgColor = fustCP(UIRegistry.HUDEnabled, {
 Name = "Цвет фона HUD",
 Flag = "HUDBgColor",
 Default = Color3.fromRGB(12, 12, 16),
@@ -10417,7 +10507,7 @@ S.HUD.ColorBg = c
 hudApplyStyle()
 end
 })
-UIRegistry.HUDTextColor = UIRegistry.HUDEnabled:Colorpicker({
+UIRegistry.HUDTextColor = fustCP(UIRegistry.HUDEnabled, {
 Name = "Цвет текста HUD",
 Flag = "HUDTextColor",
 Default = Color3.fromRGB(235, 235, 240),
@@ -10426,7 +10516,7 @@ S.HUD.ColorText = c
 hudApplyStyle()
 end
 })
-UIRegistry.HUDStrokeColor = UIRegistry.HUDEnabled:Colorpicker({
+UIRegistry.HUDStrokeColor = fustCP(UIRegistry.HUDEnabled, {
 Name = "Цвет обводки HUD",
 Flag = "HUDStrokeColor",
 Default = Color3.fromRGB(255, 60, 60),
@@ -10530,7 +10620,7 @@ end
 journal("ESP МЕШКОВ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.LootColor = UIRegistry.LootEnabled:Colorpicker({
+UIRegistry.LootColor = fustCP(UIRegistry.LootEnabled, {
 Flag = "LootColor",
 Default = LOOT_COLOR,
 Callback = function(color)
@@ -10623,7 +10713,7 @@ end
 journal("ESP ЛУТА " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.LootCColor = UIRegistry.LootCEnabled:Colorpicker({
+UIRegistry.LootCColor = fustCP(UIRegistry.LootCEnabled, {
 Flag = "LootCColor",
 Default = LOOTC_COLOR,
 Callback = function(color)
@@ -10912,7 +11002,7 @@ end
 journal("ЧАМСЫ МЕБЕЛИ " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.FurnitureChamsColor = UIRegistry.FurnitureChams:Colorpicker({
+UIRegistry.FurnitureChamsColor = fustCP(UIRegistry.FurnitureChams, {
 Flag = "FurnitureChamsColor",
 Default = Color3.fromRGB(100, 200, 255),
 Callback = function(c) FurnitureChams.Color = c end
@@ -11037,42 +11127,42 @@ Callback = function(v) WESP.Smooth = v end
 })
 -- ТЗ: category / custom colors — свой цвет на КАЖДУЮ категорию (лейбл
 -- с текстом категории + колорпикер справа, как в теме оформления)
-UIRegistry.WESPColorDropped = WespSection:Label("Цвет: выпавшие предметы"):Colorpicker({
+UIRegistry.WESPColorDropped = fustCP(WespSection:Label("Цвет: выпавшие предметы"), {
 Flag = "WESPColorDropped",
 Default = WESP_COLORS.Dropped,
 Callback = function(c) WESP_COLORS.Dropped = c end
 })
-UIRegistry.WESPColorHemp = WespSection:Label("Цвет: ткань/конопля"):Colorpicker({
+UIRegistry.WESPColorHemp = fustCP(WespSection:Label("Цвет: ткань/конопля"), {
 Flag = "WESPColorHemp",
 Default = WESP_COLORS.Hemp,
 Callback = function(c) WESP_COLORS.Hemp = c end
 })
-UIRegistry.WESPColorBodyBag = WespSection:Label("Цвет: мешки/трупы"):Colorpicker({
+UIRegistry.WESPColorBodyBag = fustCP(WespSection:Label("Цвет: мешки/трупы"), {
 Flag = "WESPColorBodyBag",
 Default = WESP_COLORS.BodyBag,
 Callback = function(c) WESP_COLORS.BodyBag = c end
 })
-UIRegistry.WESPColorContainer = WespSection:Label("Цвет: контейнеры"):Colorpicker({
+UIRegistry.WESPColorContainer = fustCP(WespSection:Label("Цвет: контейнеры"), {
 Flag = "WESPColorContainer",
 Default = WESP_COLORS.Container,
 Callback = function(c) WESP_COLORS.Container = c end
 })
-UIRegistry.WESPColorNode = WespSection:Label("Цвет: узлы руд"):Colorpicker({
+UIRegistry.WESPColorNode = fustCP(WespSection:Label("Цвет: узлы руд"), {
 Flag = "WESPColorNode",
 Default = WESP_COLORS.Node,
 Callback = function(c) WESP_COLORS.Node = c end
 })
-UIRegistry.WESPColorCrate = WespSection:Label("Цвет: ящики"):Colorpicker({
+UIRegistry.WESPColorCrate = fustCP(WespSection:Label("Цвет: ящики"), {
 Flag = "WESPColorCrate",
 Default = WESP_COLORS.Crate,
 Callback = function(c) WESP_COLORS.Crate = c end
 })
-UIRegistry.WESPColorBarrel = WespSection:Label("Цвет: бочки"):Colorpicker({
+UIRegistry.WESPColorBarrel = fustCP(WespSection:Label("Цвет: бочки"), {
 Flag = "WESPColorBarrel",
 Default = WESP_COLORS.Barrel,
 Callback = function(c) WESP_COLORS.Barrel = c end
 })
-UIRegistry.WESPColorSleeping = WespSection:Label("Цвет: спальники"):Colorpicker({
+UIRegistry.WESPColorSleeping = fustCP(WespSection:Label("Цвет: спальники"), {
 Flag = "WESPColorSleeping",
 Default = WESP_COLORS.Sleeping,
 Callback = function(c) WESP_COLORS.Sleeping = c end
@@ -11109,7 +11199,7 @@ Callback = function(state)
 S.NPC.CatGuards = state
 end
 })
-UIRegistry.NPCColorGuard = UIRegistry.NPCGuards:Colorpicker({
+UIRegistry.NPCColorGuard = fustCP(UIRegistry.NPCGuards, {
 Flag = "NPCColorGuard",
 Default = NPC_CAT_COLORS.Guard,
 Callback = function(color)
@@ -11125,7 +11215,7 @@ Callback = function(state)
 S.NPC.CatPeaceful = state
 end
 })
-UIRegistry.NPCColorPeaceful = UIRegistry.NPCPeaceful:Colorpicker({
+UIRegistry.NPCColorPeaceful = fustCP(UIRegistry.NPCPeaceful, {
 Flag = "NPCColorPeaceful",
 Default = NPC_CAT_COLORS.Peaceful,
 Callback = function(color)
@@ -11141,7 +11231,7 @@ Callback = function(state)
 S.NPC.CatAnimals = state
 end
 })
-UIRegistry.NPCColorAnimal = UIRegistry.NPCAnimals:Colorpicker({
+UIRegistry.NPCColorAnimal = fustCP(UIRegistry.NPCAnimals, {
 Flag = "NPCColorAnimal",
 Default = NPC_CAT_COLORS.Animal,
 Callback = function(color)
@@ -11157,7 +11247,7 @@ Callback = function(state)
 S.NPC.CatSleepers = state
 end
 })
-UIRegistry.NPCColorSleeper = UIRegistry.NPCSleepers:Colorpicker({
+UIRegistry.NPCColorSleeper = fustCP(UIRegistry.NPCSleepers, {
 Flag = "NPCColorSleeper",
 Default = NPC_CAT_COLORS.Sleeper,
 Callback = function(color)
@@ -11309,10 +11399,10 @@ end
 UIRegistry.NPCHitboxSize = BotHitSection:Slider({
 Name = "Размер хитбокса НПС",
 Flag = "NPCHitboxSize",
-Info = "Размер хитбокса НПС (1–8). 3–4 — баланс между наглостью и эффектом.",
+Info = "Размер хитбокса НПС. 2–8 — гарантированно рабочий диапазон; 9–30 (только тест-ветка) — эксперимент: может не примениться. 3–4 — баланс между наглостью и эффектом.",
 Default = 5,
 Min = 2,
-Max = 6,
+Max = FUST_STABLE and 6 or 30,
 Decimals = 0.5,
 Suffix = "",
 Callback = function(Value)
@@ -11369,16 +11459,19 @@ end
 UIRegistry.HitboxSize = HitboxSection:Slider({
 Name = "Hitbox Size",
 Flag = "HitboxSize",
-Info = "Размер хитбокса (2–6). Больше — легче попадать, но заметнее на демке/скрине.",
+Info = "Размер хитбокса. 2–8 — гарантированно рабочий диапазон; 9–30 (только тест-ветка) — эксперимент: из-за размера может не примениться. Больше — легче попадать, но заметнее на демке/скрине.",
 Default = 5,
 Min = 2,
-Max = 6,
+Max = FUST_STABLE and 6 or 30,
 Decimals = 0.5,
 Suffix = "",
 Callback = function(Value)
 S.Hitbox.Size = Value
 end
 })
+if not FUST_STABLE then -- 0.88: пометка зон (только тест-ветка)
+HitboxSection:Label("Зоны размера: 2–8 — гарантированно рабочий диапазон; 9–30 — эксперимент (из-за размера может не примениться или попадания не засчитаются). В стабильной ветке слайдер остался до 6.")
+end
 UIRegistry.HitboxTransparency = HitboxSection:Slider({
 Name = "Hitbox Transparency",
 Flag = "HitboxTransparency",
@@ -12471,14 +12564,14 @@ Aim.ShowFOV = state
 end
 })
 -- 0.56: цвета FOV-круга (оба состояния) — колорпикеры на тоггле
-UIRegistry.AimFovColorNo = UIRegistry.AimShowFOV:Colorpicker({
+UIRegistry.AimFovColorNo = fustCP(UIRegistry.AimShowFOV, {
 Flag = "AimFovColorNoTarget",
 Default = Color3.fromRGB(255, 0, 0),
 Callback = function(color)
 Aim.FovColorNoTarget = color
 end
 })
-UIRegistry.AimFovColorYes = UIRegistry.AimShowFOV:Colorpicker({
+UIRegistry.AimFovColorYes = fustCP(UIRegistry.AimShowFOV, {
 Flag = "AimFovColorTarget",
 Default = Color3.fromRGB(0, 255, 100),
 Callback = function(color)
@@ -12516,7 +12609,7 @@ Aim.ShowLine = state
 journal("ЛИНИЯ АИМА " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.AimLineColor = UIRegistry.AimShowLine:Colorpicker({
+UIRegistry.AimLineColor = fustCP(UIRegistry.AimShowLine, {
 Flag = "AimLineColor",
 Default = Color3.fromRGB(255, 255, 255),
 Callback = function(c)
@@ -12682,7 +12775,7 @@ Max = 5,
 Decimals = 0.5,
 Callback = function(v) CH.Thickness = v end
 })
-UIRegistry.CHColor = UIRegistry.CHEnabled:Colorpicker({
+UIRegistry.CHColor = fustCP(UIRegistry.CHEnabled, {
 Flag = "CHColor",
 Default = Color3.new(1, 1, 1),
 Callback = function(c) CH.Color = c end
@@ -13547,7 +13640,7 @@ pcall(InvHudApplyTransparency)
 end
 })
 -- 0.74 ТЗ 9: 4 колорпикера (фон панели / ячейки / рамка-акцент / экипированное)
-UIRegistry.InvHUDColorPanel = TargetSection:Label("Инвентарь: цвет панели"):Colorpicker({
+UIRegistry.InvHUDColorPanel = fustCP(TargetSection:Label("Инвентарь: цвет панели"), {
 Flag = "InvHUDColorPanel",
 Default = InvHUD.ColorPanel,
 Callback = function(color)
@@ -13555,7 +13648,7 @@ InvHUD.ColorPanel = color
 pcall(InvHudApplyColors)
 end
 })
-UIRegistry.InvHUDColorCell = TargetSection:Label("Инвентарь: цвет ячейки"):Colorpicker({
+UIRegistry.InvHUDColorCell = fustCP(TargetSection:Label("Инвентарь: цвет ячейки"), {
 Flag = "InvHUDColorCell",
 Default = InvHUD.ColorCell,
 Callback = function(color)
@@ -13563,7 +13656,7 @@ InvHUD.ColorCell = color
 pcall(InvHudReset)
 end
 })
-UIRegistry.InvHUDColorStroke = TargetSection:Label("Инвентарь: цвет рамки"):Colorpicker({
+UIRegistry.InvHUDColorStroke = fustCP(TargetSection:Label("Инвентарь: цвет рамки"), {
 Flag = "InvHUDColorStroke",
 Default = InvHUD.ColorStroke,
 Callback = function(color)
@@ -13571,7 +13664,7 @@ InvHUD.ColorStroke = color
 pcall(InvHudApplyColors)
 end
 })
-UIRegistry.InvHUDColorEquipped = TargetSection:Label("Инвентарь: цвет экипированного"):Colorpicker({
+UIRegistry.InvHUDColorEquipped = fustCP(TargetSection:Label("Инвентарь: цвет экипированного"), {
 Flag = "InvHUDColorEquipped",
 Default = InvHUD.ColorEquipped,
 Callback = function(color)
@@ -14028,13 +14121,13 @@ Callback = function(state)
 Hits.HM = state
 end
 })
-UIRegistry.HitsHMColor = UIRegistry.HitsHM:Colorpicker({
+UIRegistry.HitsHMColor = fustCP(UIRegistry.HitsHM, {
 Flag = "HitsHMColor",
 Default = Color3.new(1, 1, 1),
 Callback = function(c) Hits.HMColor = c end
 })
 -- 0.78 ТЗ 15: цвет убийства (поле было зашито — теперь настраивается)
-UIRegistry.HitsHMKillColor = HitsSection:Label("Хитмаркер: цвет убийства"):Colorpicker({
+UIRegistry.HitsHMKillColor = fustCP(HitsSection:Label("Хитмаркер: цвет убийства"), {
 Flag = "HitsHMKillColor",
 Default = Hits.KillColor,
 Callback = function(c) Hits.KillColor = c end
@@ -14191,7 +14284,7 @@ Hits.KillFlash = state
 journal("ХИТЫ: ВСПЫШКА " .. (state and "ВКЛ" or "ВЫКЛ"))
 end
 })
-UIRegistry.HitsFlashColor = HitsSection:Label("Вспышка: цвет"):Colorpicker({
+UIRegistry.HitsFlashColor = fustCP(HitsSection:Label("Вспышка: цвет"), {
 Flag = "HitsFlashColor",
 Default = Hits.FlashColor,
 Callback = function(c) Hits.FlashColor = c end
@@ -22809,10 +22902,11 @@ end
 if S.Hitbox.Enabled and myRoot and not isWhitelisted and not isTeammate and not hbWallHidden then
 expanded = true
 hitboxAppliedCount = hitboxAppliedCount + 1
--- STEALTH 0.38: ограничиваем размер хитбокса сверху 8 юнитами, даже если
--- в меню стоит 20. Размер > 8 = явный бан-флаг (дистанция hit detection
--- аномально больше габарита модели).
-local safeSize = math.clamp(S.Hitbox.Size, 2, 8)
+-- STEALTH 0.38: размер хитбокса сверху 8 юнитами — СТАБИЛЬНАЯ ветка
+-- (как было). 0.88 ТЕСТ-ВЕТКА (заказ): потолок поднят до 30 — выше 8
+-- гарантий нет: движок/сервер может не применить размер или не
+-- засчитать попадание, и размер палевнее на демке. Риск на юзере.
+local safeSize = math.clamp(S.Hitbox.Size, 2, FUST_STABLE and 8 or 30)
 local targetSize = Vector3.new(safeSize, safeSize, safeSize)
 pcall(function()
 -- 0.83 FPS E-25c: equality-checks на ВСЕ записи. Раньше каждый кадр
@@ -23401,8 +23495,9 @@ or (catName == "Animal" and S.NPC.HitboxAnimals)
 or (catName == "Sleeper" and S.NPC.HitboxSleepers)
 if S.NPC.HitboxEnabled and hum.Health > 0 and hbAllowed then
 npcHitApplied = npcHitApplied + 1
--- STEALTH 0.38: тот же clamp 2..8 для хитбокса НПС.
-local safeSizeN = math.clamp(S.NPC.HitboxSize, 2, 8)
+-- STEALTH 0.38: clamp 2..8 для хитбокса НПС — СТАБИЛЬНАЯ ветка (как
+-- было). 0.88 ТЕСТ-ВЕТКА (заказ): потолок 30, выше 8 — на свой риск.
+local safeSizeN = math.clamp(S.NPC.HitboxSize, 2, FUST_STABLE and 8 or 30)
 local targetSize = Vector3.new(safeSizeN, safeSizeN, safeSizeN)
 pcall(function()
 if root.Size ~= targetSize then
@@ -24068,7 +24163,7 @@ end)
 
 -- Стартовая пометка в лог
 klRotateIfNeeded()
-klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.86 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
+klAppend("[" .. klTimestamp() .. "] FUST_KL_Active_START — запуск 0.88 XENO (красно-чёрная), place " .. tostring(game.PlaceId) .. ", executor " .. tostring(EXECUTOR_NAME or "?"))
 klCheckPreviousRun()
 
 -- Тихий фоновый heartbeat: раз в 30с проверяем, что LocalPlayer ещё в игре.
@@ -24242,7 +24337,30 @@ return
 end
 local apath = Library.Folders.Configs .. "/" .. nm .. ".json"
 if type(isfile) == "function" and isfile(apath) then
-Library:LoadConfig(readfile(apath))
+-- 0.87 E-34: АВТОприменение конфига НЕ включает опасные функции.
+-- Сохранённый конфиг мог содержать ВКЛ «Пули»/«Сайлент»/«Фрикам» — при старте
+-- они молча ставили hookmetamethod/CAS-бинд, хотя юзер считал всё
+-- выключенным (и ловил баг ходьбы после респавна). Ручная загрузка кнопкой
+-- «Загрузить выбранный» — как раньше, без цензуры: юзер нажал сам.
+local rawCfg = readfile(apath)
+pcall(function()
+local dec = game:GetService("HttpService"):JSONDecode(rawCfg)
+if type(dec) == "table" then
+local danger = { "BulletsEnabled", "SAEnabled", "FreeCamEnabled" }
+local killed = {}
+for _, f in ipairs(danger) do
+if dec[f] == true then
+dec[f] = false
+table.insert(killed, f)
+end
+end
+rawCfg = game:GetService("HttpService"):JSONEncode(dec)
+if #killed > 0 then
+journal("АВТОЗАГРУЗКА: безопасный режим — выключены: " .. table.concat(killed, ", "))
+end
+end
+end)
+Library:LoadConfig(rawCfg)
 journal("АВТОЗАГРУЗКА КОНФИГА: «" .. nm .. "» загружен")
 else
 journal("АВТОЗАГРУЗКА КОНФИГА: «" .. nm .. "» не найден")
@@ -24325,7 +24443,7 @@ t1.Font = Enum.Font.GothamBold
 t1.TextSize = 17
 t1.TextColor3 = Color3.fromRGB(255, 130, 130)
 t1.TextXAlignment = Enum.TextXAlignment.Left
-t1.Text = "ПЬЯНЫЙ ПЕТУХ 0.60 DELTA+XENO (красно-чёрная) — ОШИБКА ЗАПУСКА"
+t1.Text = "ПЬЯНЫЙ ПЕТУХ " .. (getgenv().FUST_VERSION or "0.88") .. " XENO (красно-чёрная) — ОШИБКА ЗАПУСКА"
 t1.Parent = fr
 local close = Instance.new("TextButton")
 close.Size = UDim2.new(0, 100, 0, 26)
@@ -24351,5 +24469,13 @@ t2.TextYAlignment = Enum.TextYAlignment.Top
 t2.TextWrapped = true
 t2.Text = msg .. "\n" .. tb .. "\nСкрин этого окна — в чат."
 t2.Parent = fr
+end)
+-- 0.87 E-35: фатальный краш запуска = чит наполовину жив (слушатели/циклы
+-- уже стоят) и ломает игру (в т.ч. ходьбу после респавна). Полный Deactivate
+-- сразу после показа окна: гуй/хуки/циклы умирают, окно остаётся для скрина.
+pcall(function()
+if type(getgenv().FUST_Deactivate) == "function" then
+getgenv().FUST_Deactivate()
+end
 end)
 end

@@ -1,4 +1,110 @@
-l(function()
+tDummyRet
+FUST_DUMMY.Keybind = fustDummyRet
+FUST_DUMMY.Section = fustDummyRet
+FUST_DUMMY.Page = fustDummyRet
+FUST_DUMMY.AddToTheme = fustDummyRet
+FUST_DUMMY.Connect = fustDummyRet
+FUST_DUMMY.Add = fustDummyRet
+FUST_DUMMY.DropdownAdd = fustDummyRet
+FUST_DUMMY.SetText = function() end
+FUST_DUMMY.Set = function() end
+FUST_DUMMY.Get = function() return nil end
+FUST_DUMMY.SetVisibility = function() end
+FUST_DUMMY.DropdownSet = function() end
+FUST_DUMMY.WheelStep = function() end
+FUST_DUMMY.HookParent = function() end
+FUST_DUMMY.Instance = nil -- 0.87: явный nil (у метатабельной версии .Instance был ФУНКЦИЕЙ)
+-- 0.87 E-31v2: nil-safe колорпикер. ВСЕ вызовы колорпикеров ниже по файлу
+-- переведены на «fustCP(объект, {...})»: если объект не создан (упавший
+-- uiStep) или это dummy — ничего не падает, чит стартует.
+local function fustCP(obj, data)
+if type(obj) == "table" and type(obj.Colorpicker) == "function" then
+local ok, res = pcall(obj.Colorpicker, obj, data)
+if ok then
+return res
+end
+end
+return FUST_DUMMY
+end
+
+-- ===== 0.86 E-32: АВТО ТИМ-ЧЕК (везде) =====
+-- Заказ: «добавь везде авто тим чек, который работает так же не только
+-- в расто подобных играх а и в командых где есть например синяя и
+-- красная команда». Логика fustIsTeammateAuto (кэш 0.5 с на игрока):
+--   1) КЛАССИЧЕСКИЕ КОМАНДЫ: plr.Team == LocalPlayer.Team (синяя/красная
+--      и любые другие — Roblox Team system);
+--   2) ЦВЕТ КОМАНДЫ: plr.TeamColor == LocalPlayer.TeamColor (часть игр
+--      задаёт только TeamColor без Team — тоже различает синих/красных);
+--   3) RUST-ПОДОБНЫЕ: атрибуты группы на Игроке/Персонаже — Clan/Gang/
+--      Faction/Team/Group/Tribe/Alliance (сравниваем СТРОКИ, обе непустые).
+-- TC.Auto = true (дефолт ВКЛ) → тим-чек применяется ВЕЗДЕ (ESP, аим,
+-- сайлент, радар, пули) БЕЗ переключения тумблеров в каждом разделе.
+TC = {
+Auto = true, -- авто тим-чек везде (главный тумблер)
+}
+local fustTeamAutoCache = {}
+local FUST_TEAM_ATTRS = {
+"Clan", "clan", "Team", "team", "Gang", "gang",
+"Faction", "faction", "Group", "group", "Tribe", "tribe", "Alliance",
+}
+local function fustIsTeammateAuto(plr)
+if not plr or plr == LocalPlayer then return false end
+local now = os.clock()
+local c = fustTeamAutoCache[plr]
+if c and now - c.t < 0.5 then
+return c.v
+end
+local v = false
+pcall(function()
+-- 1) классические команды (синяя/красная)
+local myTeam = LocalPlayer.Team
+if myTeam ~= nil and plr.Team == myTeam then
+v = true
+return
+end
+-- 2) цвет команды (часть игр задаёт только TeamColor)
+local myTC = LocalPlayer.TeamColor
+if myTC ~= nil and plr.TeamColor ~= nil and plr.TeamColor == myTC then
+v = true
+return
+end
+-- 3) rust-подобные: атрибуты группы на игроке или персонаже
+local myChar = LocalPlayer.Character
+local plChar = plr.Character
+for ai = 1, #FUST_TEAM_ATTRS do
+local attr = FUST_TEAM_ATTRS[ai]
+local mv, pv
+pcall(function() mv = LocalPlayer:GetAttribute(attr) end)
+pcall(function() pv = plr:GetAttribute(attr) end)
+if mv ~= nil and mv ~= false and pv ~= nil and pv == mv then
+v = true
+return
+end
+if myChar and plChar then
+pcall(function() mv = myChar:GetAttribute(attr) end)
+pcall(function() pv = plChar:GetAttribute(attr) end)
+if mv ~= nil and mv ~= false and pv ~= nil and pv == mv then
+v = true
+return
+end
+end
+end
+end)
+fustTeamAutoCache[plr] = { t = now, v = v }
+return v
+end
+-- Единый предикат для всех разделов: TC.Auto ИЛИ тумблер раздела.
+function fustIsMate(plr, featureTC)
+if not (TC.Auto or featureTC) then return false end
+return fustIsTeammateAuto(plr)
+end
+pcall(function()
+Players.PlayerRemoving:Connect(function(p)
+fustTeamAutoCache[p] = nil
+end)
+end)
+
+pcall(function()
 for _, plr in ipairs(Players:GetPlayers()) do
 local c = plr.Character
 local root = c and c:FindFirstChild("HumanoidRootPart")
@@ -43,7 +149,7 @@ appendfile(JOURNAL_FILE, stamp .. msg .. "\n")
 end)
 end
 end
-journal("=== ЗАПУСК 0.86 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
+journal("=== ЗАПУСК 0.88 XENO (красно-чёрная) | place " .. tostring(game.PlaceId) .. " | экзекутор: " .. EXECUTOR_NAME .. " | игроков: " .. tostring(#Players:GetPlayers()) .. " ===")
 print("[FUST] 2/4: инициализирую встроенную библиотеку...")
 Library = (function()
 if getgenv().Library then
@@ -645,8 +751,11 @@ end
 end)
 end
 Library.AddToTheme = function(self, Item, Properties)
-if type(Item) == "table" then
-Item = Item.Instance or Item
+-- 0.87: вытаскиваем userdata только при честном типе. Real: обёртка
+-- Instances:Create держит Instance=userdata → как раньше. Моки и dummy
+-- (Instance=nil/функция/таблица) не распаковываются — безопасно.
+if type(Item) == "table" and type(Item.Instance) == "userdata" then
+Item = Item.Instance
 end
 local ThemeData = {
 Item = Item,
@@ -3982,7 +4091,7 @@ Library:SetPanelTransparency(v)
 end
 })
 for Index, Value in Library.Theme do
-ThemingSection:Label(Index):Colorpicker({
+fustCP(ThemingSection:Label(Index), {
 Flag = Index.."_ThemingThing",
 Default = Value,
 Alpha = 0,
@@ -4938,75 +5047,4 @@ toggleBtn.Active = true
 toggleBtn.AutoButtonColor = false
 toggleBtn.Parent = screenGui
 local toggleStroke = applyLiquidGlass(toggleBtn, 0.28, Color3.fromRGB(24, 10, 10))
-bindButtonBounce(toggleBtn)
--- 0.62: кнопка CAM — свой драг с КЛЭМПОМ в экран (мышь + палец).
--- Legacy Draggable убран: на телефоне не работал и позволял утащить
--- кнопку за край экрана. Тап без движения = открыть/скрыть меню фрикама.
-do
-local fcbDragging = false
-local fcbDragStart, fcbStartPos, fcbStartAbs
-toggleBtn.InputBegan:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-fcbDragging = true
-FC_BTN_DRAGGED = false
-fcbDragStart = input.Position
-fcbStartPos = toggleBtn.Position
-local ab = toggleBtn.AbsolutePosition
-fcbStartAbs = Vector2.new(ab.X, ab.Y)
-end
-end)
-UserInputService.InputChanged:Connect(function(input)
-if fcbDragging
-and (input.UserInputType == Enum.UserInputType.MouseMovement
-or input.UserInputType == Enum.UserInputType.Touch) then
-local delta = input.Position - fcbDragStart
-if delta.Magnitude > 8 then
-FC_BTN_DRAGGED = true
-end
-local cam = Workspace.CurrentCamera
-local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
-local bw = toggleBtn.AbsoluteSize.X
-local bh = toggleBtn.AbsoluteSize.Y
-local wantX = math.clamp(fcbStartAbs.X + delta.X, 0, math.max(view.X - bw, 0))
-local wantY = math.clamp(fcbStartAbs.Y + delta.Y, 0, math.max(view.Y - bh, 0))
-toggleBtn.Position = UDim2.new(
-fcbStartPos.X.Scale, fcbStartPos.X.Offset + (wantX - fcbStartAbs.X),
-fcbStartPos.Y.Scale, fcbStartPos.Y.Offset + (wantY - fcbStartAbs.Y)
-)
-end
-end)
-UserInputService.InputEnded:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1
-or input.UserInputType == Enum.UserInputType.Touch then
-fcbDragging = false
-end
-end)
-end
-FUST_FloatKeepAdd(toggleBtn) -- 0.62: возврат кнопки CAM в экран при повороте
-local hudFrame = Instance.new("Frame")
-hudFrame.Name = "GlassHUD"
-hudFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-hudFrame.Size = UDim2.new(0, 178, 0, 252) -- 0.59: выше — строка мульти-точек (< > листать) + кнопка DEL POS
-hudFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-hudFrame.Visible = false
-hudFrame.Active = true
-hudFrame.ClipsDescendants = false
-hudFrame.Parent = screenGui
-applyLiquidGlass(hudFrame, 0.25, FC_DARK, Color3.fromRGB(255, 255, 255), UDim.new(0, 20))
--- 0.51 FIX (E-16): CanvasGroup заменён на Frame — на слабых мобильных GPU
--- CanvasGroup держит отдельный рендер-таргет, риск чёрного экрана/краша.
-local hudInner = Instance.new("Frame")
-hudInner.Name = "Canvas"
-hudInner.Size = UDim2.new(1, 0, 1, 0)
-hudInner.BackgroundTransparency = 1
-hudInner.Parent = hudFrame
-local hudScale = Instance.new("UIScale")
-hudScale.Scale = 1
-hudScale.Parent = hudFrame
-local speedBar = Instance.new("Frame")
-speedBar.Name = "SpeedBar"
-speedBar.Size = UDim2.new(0.9, 0, 0, 32)
-speedBar.Position = UDim2.new(0.05, 0, 0, 66) -- 0.55: фиксированная позиция в новом меню
-speedBar.BackgroundTransparency = 1
-speedBar.Parent = h
+bindButtonBounce(togg
